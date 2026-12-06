@@ -1,8 +1,17 @@
 import {
-  closeSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, rmdirSync,
-  statSync, writeFileSync,
+  closeSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, renameSync, rmSync,
+  rmdirSync, statSync, writeFileSync,
 } from 'node:fs';
 import { dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export function isMainModule(importMetaUrl) {
+  try {
+    return Boolean(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(importMetaUrl));
+  } catch {
+    return false;
+  }
+}
 
 export function readJson(file, fallback = null) {
   try {
@@ -48,16 +57,13 @@ export function sleepSync(ms) {
 
 // A lock older than `staleMs` is taken over. When the lock cannot be taken in time, `fn`
 // still runs: a hook must never hang a session because of a lock.
-export function withLock(target, fn, { waitMs = 2000, staleMs = 10000 } = {}) {
-  const lockDir = `${target}.lock`;
+function acquireLock(lockDir, waitMs, staleMs) {
   mkdirSync(dirname(lockDir), { recursive: true });
   const started = Date.now();
-  let held = false;
   while (Date.now() - started < waitMs) {
     try {
       mkdirSync(lockDir);
-      held = true;
-      break;
+      return true;
     } catch {
       const st = statSafe(lockDir);
       if (st && Date.now() - st.mtimeMs > staleMs) {
@@ -66,12 +72,31 @@ export function withLock(target, fn, { waitMs = 2000, staleMs = 10000 } = {}) {
       sleepSync(25);
     }
   }
+  return false;
+}
+
+function releaseLock(lockDir, held) {
+  if (!held) return;
+  try { rmdirSync(lockDir); } catch { /* already gone */ }
+}
+
+export function withLock(target, fn, { waitMs = 2000, staleMs = 10000 } = {}) {
+  const lockDir = `${target}.lock`;
+  const held = acquireLock(lockDir, waitMs, staleMs);
   try {
     return fn();
   } finally {
-    if (held) {
-      try { rmdirSync(lockDir); } catch { /* already gone */ }
-    }
+    releaseLock(lockDir, held);
+  }
+}
+
+export async function withLockAsync(target, fn, { waitMs = 2000, staleMs = 10000 } = {}) {
+  const lockDir = `${target}.lock`;
+  const held = acquireLock(lockDir, waitMs, staleMs);
+  try {
+    return await fn();
+  } finally {
+    releaseLock(lockDir, held);
   }
 }
 
