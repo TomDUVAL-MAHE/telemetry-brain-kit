@@ -1,15 +1,12 @@
 import { mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { isHeavyCommand } from '../guard/classify.mjs';
 import { listTranscripts, peekSessionCwd, readEntryUuids, readSessionTrace } from '../sources/claude-code.mjs';
 import { buildCard, isEmptyCard } from './card.mjs';
 import { readJson, statSafe, withLock, writeJson } from './fsx.mjs';
 import { brainPath, cardsDir, sessionCardsDir, stateDir, tildify } from './paths.mjs';
 import { isPathInScope } from './settings.mjs';
 
-let isHeavyCommand = null;
-try {
-  ({ isHeavyCommand } = await import('../guard/classify.mjs'));
-} catch { /* cards are still built without the heavy-command count */ }
 
 const INDEX_VERSION = 1;
 const MAX_ANCESTORS = 3;
