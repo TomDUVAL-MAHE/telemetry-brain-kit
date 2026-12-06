@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import { bootstrap } from '../client/lib/bootstrap.mjs';
@@ -82,6 +82,19 @@ test('the session that just ended is read first and is not marked as recovered',
   const byId = Object.fromEntries(readCards().map(c => [c.session_id, c]));
   assert.equal(byId['session-ended'].recovered, false);
   assert.equal(byId['session-old'].recovered, true);
+});
+
+test('a log deleted by the AI tool leaves its card in place and leaves the index', () => {
+  const { settings } = bootstrap();
+  const kept = session({ sessionId: 'session-kept' }).writeTo(sandbox.projectsDir);
+  const dropped = session({ sessionId: 'session-log-deleted' }).writeTo(sandbox.projectsDir);
+  catchUp({ settings });
+  rmSync(dropped);
+  catchUp({ settings });
+
+  assert.deepEqual(Object.keys(loadIndex().sessions), ['session-kept']);
+  assert.equal(readCards().length, 2);
+  assert.ok(existsSync(kept));
 });
 
 test('include and exclude paths decide which sessions get a card', () => {

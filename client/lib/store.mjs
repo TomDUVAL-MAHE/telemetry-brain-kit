@@ -7,7 +7,6 @@ import { readJson, statSafe, withLock, writeJson } from './fsx.mjs';
 import { brainPath, cardsDir, sessionCardsDir, stateDir, tildify } from './paths.mjs';
 import { isPathInScope } from './settings.mjs';
 
-
 const INDEX_VERSION = 1;
 const MAX_ANCESTORS = 3;
 const MAX_ANCESTOR_BYTES = 256 * 1024 * 1024;
@@ -167,7 +166,9 @@ export function catchUp({ settings, maxSessions = 400, budgetMs = 20000, first =
   const base = cardsDir();
   mkdirSync(sessionCardsDir(base), { recursive: true });
   const index = loadIndex();
-  const pending = listTranscripts(projectsDir).filter(t => needsProcessing(t, index));
+  const listed = listTranscripts(projectsDir);
+  const present = new Set(listed.map(t => t.session_id));
+  const pending = listed.filter(t => needsProcessing(t, index));
   pending.sort((a, b) => b.mtime_ms - a.mtime_ms);
   const queue = pending.slice(0, maxSessions).map(t => ({ ...t, birth_ms: birthOf(t.file) }));
   if (first) {
@@ -200,7 +201,13 @@ export function catchUp({ settings, maxSessions = 400, budgetMs = 20000, first =
     }
   }
   const processed = Object.keys(results).length;
-  if (processed) updateIndex(fresh => Object.assign(fresh.sessions, results));
+  const gone = listed.length ? Object.keys(index.sessions).filter(id => !present.has(id)) : [];
+  if (processed || gone.length) {
+    updateIndex(fresh => {
+      Object.assign(fresh.sessions, results);
+      for (const id of gone) delete fresh.sessions[id];
+    });
+  }
   return { processed, cards, remaining: Math.max(0, pending.length - fromPending) };
 }
 
