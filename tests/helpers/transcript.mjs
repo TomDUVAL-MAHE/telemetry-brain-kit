@@ -12,8 +12,12 @@ export function makeTempDir(prefix = 'tbk-test-') {
   return mkdtempSync(join(tmpdir(), prefix));
 }
 
+// On Windows a folder cannot be removed while a detached worker still writes into it: retry,
+// and leave a stray temp folder behind rather than fail a test on its cleanup.
 export function removeDir(dir) {
-  rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+  try {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 40, retryDelay: 250 });
+  } catch { /* harmless leftover in the temp folder */ }
 }
 
 export function encodeProjectDir(cwd) {
