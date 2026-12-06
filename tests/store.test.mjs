@@ -3,7 +3,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, utimesSync, writeF
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import { bootstrap } from '../client/lib/bootstrap.mjs';
-import { readJson, writeJson } from '../client/lib/fsx.mjs';
+import { readJson, sleepSync, writeJson } from '../client/lib/fsx.mjs';
 import { brainConfigFile, cardsDir, contractFile, settingsFile } from '../client/lib/paths.mjs';
 import { loadSettings, saveSettings } from '../client/lib/settings.mjs';
 import { applyRetention, catchUp, loadIndex, purgeCards, readCards } from '../client/lib/store.mjs';
@@ -114,6 +114,40 @@ test('a forked session does not count the lines it copied from its parent', () =
   const card = readCards().find(c => c.session_id === 'session-fork');
   assert.equal(card.prompts.human, 1);
   assert.equal(card.lineage.replayed_entries, parent.entries.length);
+});
+
+test('a fork read before its parent is read again once the parent is known', () => {
+  const { settings } = bootstrap();
+  const parent = session({ sessionId: 'session-parent-late' });
+  const parentFile = parent.writeTo(sandbox.projectsDir);
+  const old = new Date(Date.now() - 3600 * 1000);
+  utimesSync(parentFile, old, old);
+  sleepSync(30);
+  const fork = new TranscriptBuilder({ sessionId: 'session-fork-early' });
+  for (const entry of parent.entries) fork.raw({ ...entry, sessionId: 'session-fork-early' });
+  fork.wait(600).human('prompt of the fork only').wait(5).response();
+  fork.writeTo(sandbox.projectsDir);
+
+  const result = catchUp({ settings });
+  const byId = Object.fromEntries(readCards().map(c => [c.session_id, c]));
+  assert.equal(result.cards, 2);
+  assert.equal(byId['session-parent-late'].prompts.human, 1);
+  assert.equal(byId['session-fork-early'].prompts.human, 1);
+  assert.deepEqual(loadIndex().sessions['session-fork-early'].ancestors, ['session-parent-late']);
+  assert.deepEqual(catchUp({ settings }), { processed: 0, cards: 0, remaining: 0 });
+});
+
+test('a session outside the chosen folders is set aside without reading its subagents', () => {
+  bootstrap();
+  const settings = saveSettings({ include_paths: ['/home/sam/work'] });
+  const outside = session({ sessionId: 'session-outside', cwd: '/home/sam/perso/notes' });
+  const file = outside.writeTo(sandbox.projectsDir);
+  mkdirSync(join(file.replace(/\.jsonl$/, ''), 'subagents'), { recursive: true });
+  writeFileSync(join(file.replace(/\.jsonl$/, ''), 'subagents', 'agent-x.jsonl'), 'x'.repeat(1000));
+  catchUp({ settings });
+
+  assert.equal(loadIndex().sessions['session-outside'].status, 'out_of_scope');
+  assert.equal(loadIndex().sessions['session-outside'].first_uuid, null);
 });
 
 test('a purge is not undone by the next catch-up, and new work still gets a card', () => {

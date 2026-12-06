@@ -1,6 +1,6 @@
 import { mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { listTranscripts, readEntryUuids, readSessionTrace } from '../sources/claude-code.mjs';
+import { listTranscripts, peekSessionCwd, readEntryUuids, readSessionTrace } from '../sources/claude-code.mjs';
 import { buildCard, isEmptyCard } from './card.mjs';
 import { readJson, statSafe, withLock, writeJson } from './fsx.mjs';
 import { brainPath, cardsDir, sessionCardsDir, stateDir, tildify } from './paths.mjs';
@@ -70,34 +70,38 @@ function ancestorUuids(transcript, trace, index) {
     if (!sameRoot && !related.has(sessionId)) continue;
     if ((entry.birth_ms || 0) >= transcript.birth_ms && !related.has(sessionId)) continue;
     const st = statSafe(entry.file);
-    if (st && st.size <= MAX_ANCESTOR_BYTES) ancestors.push({ file: entry.file, birth: entry.birth_ms || 0 });
+    if (st && st.size <= MAX_ANCESTOR_BYTES) ancestors.push({ id: sessionId, file: entry.file, birth: entry.birth_ms || 0 });
   }
   if (!ancestors.length) return null;
   ancestors.sort((a, b) => a.birth - b.birth);
   const uuids = new Set();
+  const used = [];
   for (const ancestor of ancestors.slice(0, MAX_ANCESTORS)) {
     try {
       for (const uuid of readEntryUuids(ancestor.file)) uuids.add(uuid);
+      used.push(ancestor.id);
     } catch { /* an unreadable ancestor only means no dedupe against it */ }
   }
-  return uuids.size ? uuids : null;
+  return uuids.size ? { uuids, used } : null;
 }
 
 function processTranscript(transcript, { index, settings, base, brain, peaks, recovered, subagentBudgetMs }) {
   const entry = {
     file: transcript.file, mtime_ms: transcript.mtime_ms, size: transcript.size,
-    birth_ms: transcript.birth_ms, status: 'error', first_uuid: null, date: null,
+    birth_ms: transcript.birth_ms, status: 'error', first_uuid: null, date: null, ancestors: [],
   };
   try {
-    let trace = readSessionTrace(transcript.file, { subagentBudgetMs });
-    entry.first_uuid = trace.lineage.first_uuid;
-    const skipUuids = ancestorUuids(transcript, trace, index);
-    if (skipUuids) trace = readSessionTrace(transcript.file, { skipUuids, subagentBudgetMs });
-
-    if (!isPathInScope(trace.cwd, settings)) {
+    if (!isPathInScope(peekSessionCwd(transcript.file), settings)) {
       entry.status = 'out_of_scope';
       removeCard(base, transcript.session_id);
       return entry;
+    }
+    let trace = readSessionTrace(transcript.file, { subagentBudgetMs });
+    entry.first_uuid = trace.lineage.first_uuid;
+    const ancestry = ancestorUuids(transcript, trace, index);
+    if (ancestry) {
+      trace = readSessionTrace(transcript.file, { skipUuids: ancestry.uuids, subagentBudgetMs });
+      entry.ancestors = ancestry.used;
     }
     const card = buildCard(trace, {
       promptExcerpts: settings.prompt_excerpts, brainPath: brain, tildify, isHeavyCommand, recovered,
@@ -132,38 +136,75 @@ function needsProcessing(transcript, index) {
   return !known || known.mtime_ms !== transcript.mtime_ms || known.size !== transcript.size;
 }
 
+// Sessions are read most recent first, so a parent can come after its fork. When that
+// happens the fork is read again: it can now skip the lines it copied from the parent.
+function forksToReread(parentId, parent, index) {
+  if (!parent.first_uuid) return [];
+  return Object.entries(index.sessions)
+    .filter(([id, entry]) => id !== parentId && entry.status === 'card' && entry.first_uuid === parent.first_uuid
+      && (entry.birth_ms || 0) > (parent.birth_ms || 0) && !(entry.ancestors || []).includes(parentId))
+    .map(([id, entry]) => ({ session_id: id, file: entry.file, mtime_ms: entry.mtime_ms, size: entry.size, birth_ms: entry.birth_ms }));
+}
+
+export function processSession(file, { settings, recovered = false, subagentBudgetMs = 1500 } = {}) {
+  const st = statSafe(file);
+  if (!st) return null;
+  const base = cardsDir();
+  mkdirSync(sessionCardsDir(base), { recursive: true });
+  const index = loadIndex();
+  const transcript = {
+    session_id: file.replace(/\\/g, '/').split('/').pop().replace(/\.jsonl$/, ''),
+    file, mtime_ms: Math.floor(st.mtimeMs), size: st.size, birth_ms: birthOf(file),
+  };
+  if (!needsProcessing(transcript, index)) return index.sessions[transcript.session_id] || null;
+  const entry = processTranscript(transcript, { index, settings, base, brain: brainPath(), peaks: readPeaks(), recovered, subagentBudgetMs });
+  updateIndex(fresh => {
+    fresh.sessions[transcript.session_id] = entry;
+  });
+  return entry;
+}
+
 // Builds the card of every session log that changed since it was last read. This is both
 // the normal path and the safety net: a session whose end hook never ran is picked up here.
-export function catchUp({ settings, maxSessions = 300, budgetMs = 20000, first = null, projectsDir, now = Date.now } = {}) {
+export function catchUp({ settings, maxSessions = 400, budgetMs = 20000, first = null, projectsDir, now = Date.now } = {}) {
   const base = cardsDir();
   mkdirSync(sessionCardsDir(base), { recursive: true });
   const index = loadIndex();
   const pending = listTranscripts(projectsDir).filter(t => needsProcessing(t, index));
   pending.sort((a, b) => b.mtime_ms - a.mtime_ms);
-  const batch = pending.slice(0, maxSessions).map(t => ({ ...t, birth_ms: birthOf(t.file) }));
-  batch.sort((a, b) => a.birth_ms - b.birth_ms);
+  const queue = pending.slice(0, maxSessions).map(t => ({ ...t, birth_ms: birthOf(t.file) }));
   if (first) {
-    const at = batch.findIndex(t => t.file === first);
-    if (at > 0) batch.unshift(...batch.splice(at, 1));
+    const at = queue.findIndex(t => t.file === first);
+    if (at > 0) queue.unshift(...queue.splice(at, 1));
   }
 
   const started = now();
   const brain = brainPath();
   const peaks = readPeaks();
   const results = {};
+  const reread = new Set();
   let cards = 0;
-  for (const transcript of batch) {
-    if (now() - started > budgetMs) break;
+  let fromPending = 0;
+  while (queue.length && now() - started <= budgetMs) {
+    const transcript = queue.shift();
     const entry = processTranscript(transcript, {
-      index, settings, base, brain, peaks, recovered: transcript.file !== first, subagentBudgetMs: 3000,
+      index, settings, base, brain, peaks, recovered: transcript.file !== first, subagentBudgetMs: 1500,
     });
+    if (!reread.has(transcript.session_id)) fromPending++;
+    if (entry.status === 'card' && results[transcript.session_id]?.status !== 'card') cards++;
     index.sessions[transcript.session_id] = entry;
     results[transcript.session_id] = entry;
-    if (entry.status === 'card') cards++;
+    if (entry.status === 'card') {
+      for (const fork of forksToReread(transcript.session_id, entry, index)) {
+        if (reread.has(fork.session_id)) continue;
+        reread.add(fork.session_id);
+        queue.push(fork);
+      }
+    }
   }
   const processed = Object.keys(results).length;
   if (processed) updateIndex(fresh => Object.assign(fresh.sessions, results));
-  return { processed, cards, remaining: pending.length - processed };
+  return { processed, cards, remaining: Math.max(0, pending.length - fromPending) };
 }
 
 export function readCards({ since = null, until = null, base = cardsDir() } = {}) {

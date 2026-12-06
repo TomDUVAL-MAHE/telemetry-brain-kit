@@ -339,6 +339,28 @@ export function readSessionTrace(file, { skipUuids = null, subagentBudgetMs = In
   };
 }
 
+class StopReading extends Error {}
+
+// Cheap look at where a session ran, so a session outside the chosen folders is set aside
+// without reading its whole log and its subagents.
+export function peekSessionCwd(file, maxLines = 400) {
+  let cwd = null;
+  let seen = 0;
+  try {
+    forEachLine(file, line => {
+      const entry = parseLine(line);
+      if (entry && typeof entry.cwd === 'string' && entry.cwd) {
+        cwd = entry.cwd;
+        throw new StopReading();
+      }
+      if (++seen >= maxLines) throw new StopReading();
+    });
+  } catch (error) {
+    if (!(error instanceof StopReading)) throw error;
+  }
+  return cwd;
+}
+
 export function readEntryUuids(file) {
   const uuids = new Set();
   forEachLine(file, line => {

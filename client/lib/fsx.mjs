@@ -80,6 +80,19 @@ function releaseLock(lockDir, held) {
   try { rmdirSync(lockDir); } catch { /* already gone */ }
 }
 
+export function tryLock(target, { staleMs = 10000 } = {}) {
+  return acquireLock(`${target}.lock`, 0, staleMs) || acquireLock(`${target}.lock`, 60, staleMs);
+}
+
+export function unlock(target) {
+  releaseLock(`${target}.lock`, true);
+}
+
+export function isLocked(target, { staleMs = 10000 } = {}) {
+  const st = statSafe(`${target}.lock`);
+  return Boolean(st) && Date.now() - st.mtimeMs <= staleMs;
+}
+
 export function withLock(target, fn, { waitMs = 2000, staleMs = 10000 } = {}) {
   const lockDir = `${target}.lock`;
   const held = acquireLock(lockDir, waitMs, staleMs);

@@ -4,9 +4,9 @@
 
 import { join } from 'node:path';
 import { bootstrap } from './lib/bootstrap.mjs';
-import { isMainModule, sleepSync, withLockAsync } from './lib/fsx.mjs';
+import { isLocked, isMainModule, sleepSync, tryLock, unlock } from './lib/fsx.mjs';
 import { stateDir } from './lib/paths.mjs';
-import { applyRetention, catchUp } from './lib/store.mjs';
+import { applyRetention, catchUp, processSession } from './lib/store.mjs';
 
 function argValue(name) {
   const at = process.argv.indexOf(name);
@@ -21,16 +21,33 @@ async function optional(path, run) {
   }
 }
 
+const LOCK_STALE_MS = 120000;
+
+// The card of the session that just ended is written first and without waiting for anyone.
+// The catch-up of older sessions runs in one worker at a time; a second worker only waits
+// for it, then refreshes the page so it shows the new card.
 export async function runWorker({ transcript = null, budgetMs = 20000 } = {}) {
   const { settings } = bootstrap();
   if (!settings.enabled) return { skipped: 'paused' };
-  return withLockAsync(join(stateDir(), 'worker'), async () => {
-    const caught = catchUp({ settings, first: transcript, budgetMs });
-    const purged = applyRetention(settings);
-    await optional('./lib/machine.mjs', m => m.refreshMachineSnapshot({ maxAgeHours: 24 }));
+  const ended = transcript ? processSession(transcript, { settings }) : null;
+  const lock = join(stateDir(), 'worker');
+  let caught = { processed: 0, cards: 0, remaining: null };
+  let purged = 0;
+  if (tryLock(lock, { staleMs: LOCK_STALE_MS })) {
+    try {
+      caught = catchUp({ settings, budgetMs });
+      purged = applyRetention(settings);
+      await optional('./lib/machine.mjs', m => m.refreshMachineSnapshot({ maxAgeHours: 24 }));
+      await optional('../report/render.mjs', m => m.writeReport());
+    } finally {
+      unlock(lock);
+    }
+  } else {
+    const started = Date.now();
+    while (isLocked(lock, { staleMs: LOCK_STALE_MS }) && Date.now() - started < 45000) sleepSync(200);
     await optional('../report/render.mjs', m => m.writeReport());
-    return { ...caught, purged };
-  }, { waitMs: 15000, staleMs: 120000 });
+  }
+  return { ...caught, purged, ended: ended ? ended.status : null };
 }
 
 if (isMainModule(import.meta.url)) {
