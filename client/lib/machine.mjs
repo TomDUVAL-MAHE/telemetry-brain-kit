@@ -53,11 +53,24 @@ function keysOf(file, pick) {
   return target && typeof target === 'object' ? Object.keys(target).sort() : [];
 }
 
+// A skill is a folder that holds a SKILL.md. A folder without one is a container: its own
+// sub-folders are looked at, one level down, and the container itself is not a skill.
+function skillNames(dir) {
+  const names = [];
+  for (const name of listNames(dir, { directoriesOnly: true })) {
+    if (statSafe(join(dir, name, 'SKILL.md'))) names.push(name);
+    else for (const inner of listNames(join(dir, name), { directoriesOnly: true })) {
+      if (statSafe(join(dir, name, inner, 'SKILL.md'))) names.push(inner);
+    }
+  }
+  return names;
+}
+
 export function installedSkills({ claudeDir = claudeConfigDir(), brain = brainPath() } = {}) {
-  const names = new Set(listNames(join(claudeDir, 'skills'), { directoriesOnly: true }));
+  const names = new Set(skillNames(join(claudeDir, 'skills')));
   if (brain) {
-    for (const name of listNames(join(brain, 'system', 'skills'), { directoriesOnly: true })) names.add(name);
-    for (const name of listNames(join(brain, '.claude', 'skills'), { directoriesOnly: true })) names.add(name);
+    for (const name of skillNames(join(brain, 'system', 'skills'))) names.add(name);
+    for (const name of skillNames(join(brain, '.claude', 'skills'))) names.add(name);
   }
   return [...names].sort();
 }
