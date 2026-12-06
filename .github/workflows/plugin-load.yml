@@ -1,0 +1,38 @@
+name: plugin loads
+
+# Installs the plugin from this checkout into a scratch configuration on the three systems.
+# Kept apart from the test workflow: a change in the CLI must not turn the tests red.
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  load:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install the CLI
+        run: npm install -g @anthropic-ai/claude-code
+      - name: Validate the manifests
+        run: claude plugin validate .
+      - name: Install the plugin into a scratch configuration
+        run: |
+          export CLAUDE_CONFIG_DIR="$RUNNER_TEMP/claude-scratch"
+          mkdir -p "$CLAUDE_CONFIG_DIR"
+          claude plugin marketplace add "$GITHUB_WORKSPACE"
+          claude plugin install telemetry-brain-kit@telemetry-brain-kit
+          claude plugin list | tee plugin-list.txt
+          grep -q "enabled" plugin-list.txt

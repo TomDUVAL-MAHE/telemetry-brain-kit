@@ -1,13 +1,150 @@
 # telemetry-brain-kit
 
-Plugin Claude Code de télémétrie locale et personnelle : il relève votre usage sur votre poste, vous le montre, et vous propose chaque semaine des améliorations.
+Un plugin Claude Code de télémétrie **locale et personnelle**. Il relève votre usage de l'assistant sur votre poste, vous le montre, et vous propose chaque semaine des améliorations. Il porte aussi deux gardes qui évitent à l'assistant de saturer la mémoire de la machine.
 
-Rien ne sort du poste : aucun serveur, aucun envoi.
+**Rien ne sort du poste.** Pas de serveur, pas de compte, pas d'envoi. Le code n'importe aucun module réseau, et un test le vérifie à chaque modification.
 
-Le plugin est en cours de construction sur la branche `v0.1`.
+Ce plugin accompagne le second cerveau [brain-kit](https://github.com/TomDUVAL-MAHE/brain-kit), mais il fonctionne aussi seul.
+
+## Installer
+
+Il faut Node 20 ou plus sur le poste (`node --version`).
+
+Dans une session Claude Code :
+
+```
+/plugin marketplace add TomDUVAL-MAHE/telemetry-brain-kit
+/plugin install telemetry-brain-kit@telemetry-brain-kit
+```
+
+Ou dans un terminal :
+
+```
+claude plugin marketplace add TomDUVAL-MAHE/telemetry-brain-kit
+claude plugin install telemetry-brain-kit@telemetry-brain-kit
+```
+
+Puis demandez à l'assistant : « mon usage ». Au premier lancement, le plugin lit les sessions encore présentes sur le poste et écrit leurs fiches : vous avez un premier relevé tout de suite.
+
+## Ce qui est relevé
+
+Une fiche par session, calculée sans aucun appel à un modèle, à partir des journaux que Claude Code écrit déjà sur votre disque.
+
+| Famille | Ce que la fiche contient |
+|---|---|
+| Temps | Début, fin, temps actif, attente, session laissée ouverte |
+| Échanges | Nombre de prompts écrits, de réponses, d'interruptions, longueur des prompts |
+| Façon de discuter | Corrections, reformulations, validations, premier prompt avec ou sans critère de vérification, et quelques extraits courts des prompts de correction |
+| Outils | Appels et erreurs par outil, par connecteur MCP, refus de permission, skills lancés, sous-agents |
+| Consommation | Tokens par modèle, part relue depuis le cache, taille du contexte, compactions |
+| Second cerveau | Lectures et écritures dans le cerveau, captures, fin de journée faite ou non |
+| Projet | Nom du dossier de travail, branche git |
+| Poste | Système, versions des outils, configurations d'IA présentes (leurs noms seulement), mémoire |
+
+**Jamais relevé** : vos documents, votre navigateur, vos messageries, le contenu des fichiers que l'assistant lit, le texte complet de vos prompts, votre nom d'utilisateur.
+
+Les extraits de prompt font 120 caractères au plus. Pour n'en garder aucun : « télémétrie, ne garde aucun extrait de prompt ».
+
+## Où ça reste
+
+| Quoi | Où |
+|---|---|
+| Les fiches et la page de lecture | `<votre cerveau>/system/telemetry/` si un second cerveau est installé, sinon `~/.brain-kit/telemetry/` |
+| Les réglages, lisibles et modifiables à la main | `~/.brain-kit/telemetry-settings.json` |
+| L'état interne (index, journaux des gardes) | `~/.brain-kit/telemetry-state/` |
+
+Dans un second cerveau, le dossier `system/telemetry/` est ignoré par git : les fiches ne partent pas avec vos notes.
+
+## Lire
+
+- **La page de lecture** : `index.html` dans le dossier des fiches. Un seul fichier, sans ressource distante, régénéré à chaque fin de session. Dites « ouvre ma page d'usage ».
+- **Dans la conversation** : « mon usage », ou `/telemetry-brain-kit:my-usage`.
+
+## La revue de la semaine
+
+« Revue de la semaine », ou `/telemetry-brain-kit:weekly-review`. L'assistant lit les fiches des sept derniers jours et propose, sans rien appliquer :
+
+- une règle à écrire, quand la même correction revient ;
+- un skill à créer, quand la même demande revient ;
+- un skill jamais lancé à retirer ;
+- une commande à brider, quand elle échoue ou qu'elle est refusée souvent ;
+- un contexte à alléger.
+
+Passé une semaine sans revue, le début de session suivant glisse une ligne qui propose de la lancer. Pour la planifier dans l'application : [docs/scheduled-review.md](docs/scheduled-review.md).
+
+## Les gardes mémoire
+
+Une session qui lance des tests sur tous les cœurs, plus un build, peut geler un poste. Deux gardes l'évitent.
+
+- **Le garde des commandes lourdes**, actif sur Windows, Mac et Linux. Avant chaque commande de l'assistant, il refuse un lancement de `jest` ou `vitest` sans plafond de workers, en donnant la commande corrigée, et il refuse une deuxième commande lourde (build, tests, installation) tant qu'une autre tourne dans une session.
+- **Le veilleur de mémoire.** Quand la mémoire du poste est sous pression, il met en pause les commandes des sessions qui dépassent leur budget, les relance quand la mémoire revient, et arrête une commande restée trop longtemps en pause pour rendre la main à la session. Il ne touche jamais à Claude Code lui-même, ni aux serveurs MCP.
+
+Le veilleur arrête des processus : il n'est actif par défaut que là où il a été essayé pour de vrai.
+
+| Système | Garde des commandes lourdes | Veilleur de mémoire |
+|---|---|---|
+| macOS | Actif | Actif |
+| Linux | Actif | Inactif par défaut |
+| Windows | Actif | Inactif par défaut. Windows ne sait pas mettre un processus en pause : le veilleur y arrête directement la commande après le délai. |
+
+Pour l'activer ailleurs, en connaissance de cause : « télémétrie, active le veilleur de mémoire » (réglage `memory_watcher.enabled`).
+
+## Garder la main
+
+Dites « télémétrie » à l'assistant, ou utilisez `/telemetry-brain-kit:telemetry`.
+
+| Vous voulez | Dites |
+|---|---|
+| Savoir où vous en êtes | « télémétrie, où j'en suis » |
+| Mettre en pause, reprendre | « mets la télémétrie en pause », « reprends la télémétrie » |
+| Effacer vos fiches | « purge mes fiches » |
+| Exporter un résumé à montrer | « exporte mon usage » : un résumé agrégé, sans texte de prompt, sans chemin, sans nom de projet |
+| Régler | « télémétrie, garde les fiches 90 jours », « ne relève que ce dossier » |
+| Vérifier l'installation | « télémétrie, diagnostic » |
+
+Une session tenue pendant une pause n'est jamais relevée, même après la reprise.
+
+### Les réglages
+
+| Réglage | Défaut | Effet |
+|---|---|---|
+| `enabled` | `true` | `false` met tout en pause |
+| `prompt_excerpts` | `"short"` | `"none"` ne garde aucun extrait de prompt |
+| `retention_days` | `180` | Les fiches plus anciennes sont supprimées. `0` garde tout |
+| `include_paths` | `[]` | Si la liste n'est pas vide, seules les sessions de ces dossiers ont une fiche |
+| `exclude_paths` | `[]` | Les sessions de ces dossiers n'ont jamais de fiche |
+| `weekly_review.reminder` | `true` | Le rappel de la revue au début d'une session |
+| `heavy_guard.enabled` | `true` | Le garde des commandes lourdes |
+| `heavy_guard.max_workers` | `2` | Plafond de workers pour `jest` et `vitest` |
+| `heavy_guard.max_heavy` | `1` | Nombre de commandes lourdes en même temps. `0` retire cette limite |
+| `memory_watcher.enabled` | `"auto"` | `true`, `false`, ou `"auto"` : actif seulement sur un système éprouvé |
+| `memory_watcher.budget_gb` | `5` | Budget mémoire d'une session |
+| `memory_watcher.stop_after_min` | `5` | Durée de pause cumulée avant l'arrêt d'une commande. `0` : jamais d'arrêt |
+
+### Désinstaller
+
+Dans cet ordre :
+
+1. « désinstalle la télémétrie » : le plugin cesse de se signaler au second cerveau, qui reprend son propre relevé à la demande. Vos fiches restent, sauf si vous demandez de tout effacer.
+2. `/plugin uninstall telemetry-brain-kit@telemetry-brain-kit`
+
+## Ce qui est prouvé, système par système
+
+Les tests tournent à chaque modification sur Windows, macOS et Linux. L'essai sur un vrai poste Windows suit la liste [docs/windows-checklist.md](docs/windows-checklist.md).
+
+## Pour les développeurs
+
+- [docs/architecture.md](docs/architecture.md) : how the pieces fit, and how to plug another tool's logs in.
+- [docs/card-schema.md](docs/card-schema.md) : the session card, field by field.
+- [docs/memory-guards.md](docs/memory-guards.md) : the heavy-command guard and the memory watcher.
+- Tests : `npm test` (Node 20 ou plus, aucune dépendance).
+
+## Remerciement
+
+L'idée de départ, deux hooks et une fiche par session calculée sans modèle, vient d'un capteur écrit par un collègue pour un autre environnement, repris ici avec son accord et réécrit pour que rien ne quitte le poste. Merci à lui.
 
 ## Licence
 
 [PolyForm Noncommercial 1.0.0](LICENSE). Copyright (c) 2026 Tom Duval-Mahé.
 
-L'usage est gratuit pour un usage non commercial. L'usage par une entreprise demande l'accord écrit de l'auteur.
+L'usage est gratuit pour un usage non commercial. **L'usage par une entreprise demande l'accord écrit de l'auteur.**

@@ -1,0 +1,103 @@
+# Architecture
+
+The plugin is plain Node (20 or later, ES modules, built-in modules only). It reads the session logs the AI tool already writes, and turns each one into a session card. Nothing is sent anywhere: `tests/no-network.test.mjs` fails if a shipped file imports a network module, calls a network API or shells out to a network command.
+
+## Layout
+
+```
+.claude-plugin/        plugin and marketplace manifests
+hooks/hooks.json       the five hook registrations, all pointing at client/hook.mjs
+client/hook.mjs        single hook entry point; never blocks, always exits 0
+client/worker.mjs      detached process: catch-up, retention, machine snapshot, page
+client/cli.mjs         commands used by the skills and by a person in a terminal
+client/sources/        one reader per AI tool: log file -> neutral trace
+client/lib/            trace -> card, store, aggregate, review, export, settings, paths
+client/guard/          heavy-command guard (shell parsing, classification, process table)
+client/watcher/        memory watcher (engine, one adapter per system, daemon, launcher)
+report/                the local reading page (template + renderer)
+skills/                my-usage, weekly-review, telemetry
+tests/                 node:test suites; every fixture is made up
+```
+
+## Data flow
+
+```
+session log (.jsonl)
+   -> client/sources/claude-code.mjs   readSessionTrace()   neutral trace
+   -> client/lib/card.mjs              buildCard()          card, schema 1
+   -> client/lib/store.mjs             catchUp()            <cards>/sessions/<id>.json
+   -> client/lib/aggregate.mjs         aggregate()          one reading of a set of cards
+        -> report/render.mjs           the page
+        -> client/cli.mjs usage        the my-usage skill
+        -> client/lib/review.mjs       the weekly review
+        -> client/lib/export.mjs       the export
+```
+
+Every reader of the cards goes through `aggregate()`, so the page, the skill and the export cannot disagree.
+
+## The trace, and how to add another tool
+
+`readSessionTrace(file)` returns:
+
+```js
+{
+  source, session_id, cwd, cwd_count, branch, permission_modes,
+  client: { entrypoint, version },
+  events: [
+    { t, kind: 'prompt', origin: 'human' | 'headless' | 'automated', text },
+    { t, kind: 'interrupt' },
+    { t, kind: 'slash_command', name },
+    { t, kind: 'response', id, model, usage, context_tokens, helper },
+    { t, kind: 'tool_call', id, name, input: { path?, command?, skill?, subagent_type?, background? } },
+    { t, kind: 'tool_result', id, error, permission: { accepted, by } | null },
+    { t, kind: 'compaction', trigger, pre_tokens, post_tokens },
+    { t, kind: 'tick' },
+  ],
+  lineage: { first_uuid, replayed_entries, derived_from },
+  subagents: { transcripts, scanned, partial, responses, tokens, tools_total, tool_errors, by_type },
+}
+```
+
+`buildCard()` only knows this shape. To support another tool, write `client/sources/<tool>.mjs` that lists its logs and produces the same trace, and have `store.catchUp()` iterate over it. The card, the page and the review need no change.
+
+Facts about Claude Code logs the reader relies on (checked on real logs, structure only):
+
+- One API response is written as several lines sharing `message.id`, each repeating the usage; only the last has the final output count. Usage is merged per id, keeping the highest value of each counter.
+- A response that called a server-side helper carries `usage.iterations`; the top-level usage is the sum of the main model's passes, so the context size is the last `message` iteration alone.
+- A human prompt can be a list of text blocks whose first ones are harness reminders.
+- `origin.kind` / `turnOrigin` tell a human prompt from a turn started by another session, a task notification or a scheduled run. The desktop app marks human prompts with `promptSource: "sdk"`, so that field does not mean "headless".
+- A forked or resumed session starts with a copy of its parent's lines, rewritten with the new session id. The store skips every entry an older related log already holds (same first entry, or named in a `derived-from` record).
+- Subagent logs live in `<session>/subagents/**/agent-*.jsonl`.
+
+## Hooks
+
+| Event | What happens |
+|---|---|
+| `SessionStart` | Sets the plugin up (folders, settings, contract file), starts the detached worker for a catch-up, starts the memory watcher where it is on, and adds one line to the context when the weekly review is due. |
+| `SessionEnd` | Starts the detached worker with the ending session's log, and returns at once. The tool gives end-of-session hooks about 1.5 seconds; a plugin cannot raise that. |
+| `PreToolUse` (`Bash`, `PowerShell`) | Heavy-command guard. |
+| `PostToolUse`, `PostToolUseFailure` (`Bash`, `PowerShell`) | Relays the memory watcher's stop notices to the right session. |
+
+The catch-up rebuilds the card of every log whose size or modification time changed since it was last read. It is the normal path and the safety net at once: a session whose end hook never ran (crash, power loss, app closed) gets its card at the next session start, or at the next command of the plugin.
+
+Every entry point (hook, worker, CLI) calls `bootstrap()`, so a plugin installed in the middle of a session is fully set up by the first skill the person runs.
+
+## Files on the machine
+
+| Path | Written by | Content |
+|---|---|---|
+| `~/.brain-kit/config.json` | the brain installer | `{ "version": 1, "brain_path": "…" }`. Read-only here. |
+| `~/.brain-kit/telemetry.json` | this plugin | `{ "version": 1, "enabled": true, "cards_path": "…" }`. Tells the brain's own skills to hand over. `enabled` is `false` while paused; the file is removed by `uninstall`. |
+| `~/.brain-kit/telemetry-settings.json` | this plugin, and the person | Settings, written in full so they can be read and edited by hand. |
+| `~/.brain-kit/telemetry-state/` | this plugin | `index.json` (which log gave which card, last review, pauses, purge date), locks, `guard-log.jsonl`, watcher files. |
+| `<brain>/system/telemetry/` or `~/.brain-kit/telemetry/` | this plugin | `sessions/*.json`, `index.html`, `machine.json`, `reviews/`, `exports/`. |
+
+`TELEMETRY_BRAIN_KIT_HOME` replaces the home directory for everything under `.brain-kit` (tests and trials). `CLAUDE_CONFIG_DIR` is honored for the location of the session logs.
+
+## Privacy rules enforced by tests
+
+- No network module, API or command in shipped code (`tests/no-network.test.mjs`).
+- With `prompt_excerpts: "none"`, a card holds no prompt text (`tests/card.test.mjs`, `tests/cli.test.mjs`).
+- The export holds no prompt text, path, project name or session id (`tests/cli.test.mjs`).
+- The page loads nothing: no remote address, no outside resource, and a content security policy of `default-src 'none'` (`tests/report.test.mjs`).
+- A purge is not undone by the next catch-up; a session held during a pause is never recorded (`tests/store.test.mjs`, `tests/cli.test.mjs`).
