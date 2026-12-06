@@ -1,9 +1,9 @@
-import { copyFileSync, mkdirSync, readdirSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { readJson, statSafe, writeJson, writeText } from './fsx.mjs';
-import { rmSync } from 'node:fs';
 import { cardsDir, contractFile, kitDir, sessionCardsDir, stateDir, uninstalledFile } from './paths.mjs';
 import { ensureSettingsFile } from './settings.mjs';
+import { syncPauseState } from './store.mjs';
 
 export const CONTRACT_VERSION = 1;
 
@@ -64,6 +64,7 @@ export function bootstrap() {
   mkdirSync(kitDir(), { recursive: true });
   mkdirSync(stateDir(), { recursive: true });
   const settings = ensureSettingsFile();
+  syncPauseState(settings);
   const cards = cardsDir();
   mkdirSync(sessionCardsDir(cards), { recursive: true });
   if (!statSafe(join(cards, 'README.md'))) writeText(join(cards, 'README.md'), CARDS_README);

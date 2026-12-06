@@ -179,6 +179,41 @@ test('with an unreadable settings file nothing is recorded and no command overwr
   assert.equal(readJson(join(sandbox.kitDir, 'telemetry.json')).enabled, false);
 });
 
+test('a pause made by editing the settings file, even a broken one, is honoured after the resume', () => {
+  cli('status');
+  const file = join(sandbox.kitDir, 'telemetry-settings.json');
+  const stamp = offset => new Date(Date.now() + offset).toISOString();
+  const held = (id, text) => {
+    const b = new TranscriptBuilder({ sessionId: id, start: stamp(20) });
+    b.human(text).wait(0.02).response();
+    const path = b.writeTo(sandbox.projectsDir);
+    hook({ hook_event_name: 'SessionStart', source: 'startup', session_id: id });
+    hook({ hook_event_name: 'SessionEnd', session_id: id, transcript_path: path });
+    return join(sandbox.kitDir, 'telemetry', 'sessions', `${id}.json`);
+  };
+
+  writeFileSync(file, '{ "enabled": false,, }');
+  const whileBroken = held('session-cli-0030', `held while the file was broken ${SECRET}`);
+  writeFileSync(file, JSON.stringify({ enabled: false }));
+  const whilePaused = held('session-cli-0031', `held during a hand-made pause ${SECRET}`);
+  assert.ok(readJson(join(sandbox.stateDir, 'index.json')).paused_at);
+
+  assert.match(cli('resume'), /reprise/);
+  cli('status');
+  assert.equal(existsSync(whileBroken), false);
+  assert.equal(existsSync(whilePaused), false);
+  assert.ok(!readFileSync(join(sandbox.kitDir, 'telemetry', 'index.html'), 'utf8').includes(SECRET));
+  assert.equal(readJson(join(sandbox.stateDir, 'index.json')).pauses.length, 1);
+
+  const after = new TranscriptBuilder({ sessionId: 'session-cli-0032', start: stamp(20000) });
+  after.human('held after the resume').wait(1).response();
+  const afterFile = after.writeTo(sandbox.projectsDir);
+  const later = new Date(Date.now() + 30000);
+  utimesSync(afterFile, later, later);
+  cli('status');
+  assert.ok(existsSync(join(sandbox.kitDir, 'telemetry', 'sessions', 'session-cli-0032.json')));
+});
+
 test('purge asks for confirmation, then removes the cards and keeps the settings', () => {
   writeSession('session-cli-0009');
   cli('status');

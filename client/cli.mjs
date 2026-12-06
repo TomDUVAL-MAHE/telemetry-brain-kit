@@ -214,9 +214,6 @@ const commands = {
     if (refuseIfUnreadable()) return;
     saveSettings({ ...loadSettings(), enabled: false });
     bootstrap();
-    updateIndex(index => {
-      index.paused_at = index.paused_at || new Date().toISOString();
-    });
     await watcher(m => m.stopWatcher());
     out("Télémétrie en pause : plus aucune fiche n'est écrite, les gardes mémoire sont arrêtés. Les fiches déjà écrites restent sur le poste. Pour reprendre : « reprends la télémétrie ».");
   },
@@ -226,11 +223,6 @@ const commands = {
     if (refuseIfUnreadable()) return;
     const settings = saveSettings({ ...loadSettings(), enabled: true });
     bootstrap();
-    updateIndex(index => {
-      if (!index.paused_at) return;
-      index.pauses = [...(index.pauses || []), { from: index.paused_at, to: new Date().toISOString() }].slice(-200);
-      index.paused_at = null;
-    });
     await watcher(m => m.ensureWatcher(settings));
     out('Télémétrie reprise : les prochaines sessions auront leur fiche.');
   },

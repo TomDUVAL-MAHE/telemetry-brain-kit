@@ -4,7 +4,7 @@ import { isHeavyCommand } from '../guard/classify.mjs';
 import { listTranscripts, peekSessionCwd, readEntryUuids, readSessionTrace } from '../sources/claude-code.mjs';
 import { buildCard, isEmptyCard } from './card.mjs';
 import { readJson, statSafe, withLock, writeJson } from './fsx.mjs';
-import { brainPath, cardsDir, sessionCardsDir, stateDir, tildify } from './paths.mjs';
+import { brainPath, cardsDir, sessionCardsDir, settingsFile, stateDir, tildify } from './paths.mjs';
 import { isPathInScope } from './settings.mjs';
 
 const INDEX_VERSION = 1;
@@ -118,6 +118,24 @@ function processTranscript(transcript, { index, settings, base, brain, peaks, re
     entry.status = 'error';
   }
   return entry;
+}
+
+// A pause can start without any command: the person edits the settings file, or breaks it.
+// Every entry point therefore compares the settings with the index and records the pause
+// itself, dated from the moment the file was last written.
+export function syncPauseState(settings, { now = Date.now() } = {}) {
+  const pausedInIndex = Boolean(loadIndex().paused_at);
+  if (pausedInIndex === !settings.enabled) return;
+  const st = statSafe(settingsFile());
+  const edited = st ? Math.min(now, Math.floor(st.mtimeMs)) : now;
+  updateIndex(index => {
+    if (!settings.enabled && !index.paused_at) index.paused_at = new Date(edited).toISOString();
+    else if (settings.enabled && index.paused_at) {
+      const from = Date.parse(index.paused_at);
+      index.pauses = [...(index.pauses || []), { from: index.paused_at, to: new Date(edited > from ? edited : now).toISOString() }].slice(-200);
+      index.paused_at = null;
+    }
+  });
 }
 
 function pauseIntervals(index) {

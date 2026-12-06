@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import { bootstrap } from '../client/lib/bootstrap.mjs';
 import { readJson, sleepSync, writeJson } from '../client/lib/fsx.mjs';
-import { brainConfigFile, cardsDir, contractFile, settingsFile } from '../client/lib/paths.mjs';
+import { brainConfigFile, cardsDir, contractFile, settingsFile, tildify } from '../client/lib/paths.mjs';
 import { loadSettings, saveSettings } from '../client/lib/settings.mjs';
 import { applyRetention, catchUp, loadIndex, purgeCards, readCards } from '../client/lib/store.mjs';
 import { makeSandbox } from './helpers/sandbox.mjs';
@@ -207,11 +207,12 @@ test('the memory peak seen by the watcher reaches the card of a session under th
   const pad = n => String(n).padStart(2, '0');
   const day = `${started.getFullYear()}-${pad(started.getMonth() + 1)}-${pad(started.getDate())}`;
   mkdirSync(sandbox.stateDir, { recursive: true });
-  writeJson(join(sandbox.stateDir, 'watcher-peaks.json'), { '~/work/shop-api': { [day]: 4321 } });
+  assert.ok(tildify(cwd).startsWith('~'));
+  writeJson(join(sandbox.stateDir, 'watcher-peaks.json'), { [tildify(cwd)]: { [day]: 4321 } });
   catchUp({ settings });
 
   assert.equal(readCards()[0].memory.peak_footprint_mb, 4321);
-  assert.equal(readCards()[0].project.cwd.replace(/\\/g, '/'), '~/work/shop-api');
+  assert.equal(readCards()[0].project.cwd, tildify(cwd));
 });
 
 test('retention removes cards older than the chosen number of days, zero keeps everything', () => {

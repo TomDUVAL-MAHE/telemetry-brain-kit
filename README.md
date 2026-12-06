@@ -104,7 +104,7 @@ Dites « télémétrie » à l'assistant, ou utilisez `/telemetry-brain-kit:tele
 
 Pendant une pause, rien n'est relevé et les deux gardes mémoire sont arrêtés. Ce qui se passe pendant une pause n'est jamais relevé, même après la reprise, et même dans une session commencée avant la pause ou poursuivie après. Une purge vaut pour tout ce qui la précède : une session qui continue après la purge ne garde que la suite.
 
-Si le fichier de réglages devient illisible après une modification à la main, le plugin ne le remplace pas : il reste en pause, sans aucun texte de prompt, jusqu'à ce que le fichier soit réparé ou supprimé.
+Si le fichier de réglages devient illisible après une modification à la main, le plugin ne le remplace pas : il reste en pause et ne garde aucun nouveau texte de prompt, jusqu'à ce que le fichier soit réparé ou supprimé. Une pause posée à la main dans ce fichier (`"enabled": false`) compte comme une pause demandée à l'assistant.
 
 ### Les réglages
 
