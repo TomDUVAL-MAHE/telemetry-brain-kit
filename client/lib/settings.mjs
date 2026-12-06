@@ -1,0 +1,92 @@
+import { readJson, writeJson } from './fsx.mjs';
+import { settingsFile } from './paths.mjs';
+
+export const DEFAULT_SETTINGS = Object.freeze({
+  version: 1,
+  enabled: true,
+  prompt_excerpts: 'short',
+  retention_days: 180,
+  include_paths: [],
+  exclude_paths: [],
+  weekly_review: { reminder: true, every_days: 7 },
+  heavy_guard: { enabled: true, max_workers: 2, max_heavy: 1 },
+  memory_watcher: {
+    enabled: 'auto',
+    budget_gb: 5,
+    interval_s: 10,
+    resume_after: 6,
+    stop_after_min: 5,
+    priorities: [],
+  },
+});
+
+function isPlainObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function merge(defaults, overrides) {
+  const out = {};
+  for (const key of Object.keys(defaults)) {
+    const base = defaults[key];
+    const given = overrides ? overrides[key] : undefined;
+    if (isPlainObject(base)) out[key] = merge(base, isPlainObject(given) ? given : null);
+    else if (given === undefined || given === null) out[key] = Array.isArray(base) ? [...base] : base;
+    else if (Array.isArray(base)) out[key] = Array.isArray(given) ? given.filter(x => typeof x === 'string' && x.trim()) : [...base];
+    else if (typeof base === 'number') out[key] = Number.isFinite(Number(given)) ? Number(given) : base;
+    else out[key] = given;
+  }
+  return out;
+}
+
+export function normalizeSettings(raw) {
+  const merged = merge(DEFAULT_SETTINGS, isPlainObject(raw) ? raw : null);
+  merged.enabled = merged.enabled !== false;
+  if (merged.prompt_excerpts !== 'none') merged.prompt_excerpts = 'short';
+  merged.retention_days = Math.max(0, Math.floor(merged.retention_days));
+  merged.heavy_guard.enabled = merged.heavy_guard.enabled !== false;
+  merged.heavy_guard.max_workers = Math.max(1, Math.floor(merged.heavy_guard.max_workers));
+  merged.heavy_guard.max_heavy = Math.max(0, Math.floor(merged.heavy_guard.max_heavy));
+  merged.weekly_review.reminder = merged.weekly_review.reminder !== false;
+  merged.weekly_review.every_days = Math.max(1, Math.floor(merged.weekly_review.every_days));
+  const watcher = merged.memory_watcher;
+  if (watcher.enabled !== true && watcher.enabled !== false) watcher.enabled = 'auto';
+  watcher.budget_gb = Math.max(0.1, watcher.budget_gb);
+  watcher.interval_s = Math.min(120, Math.max(2, watcher.interval_s));
+  watcher.resume_after = Math.max(1, Math.floor(watcher.resume_after));
+  watcher.stop_after_min = Math.max(0, watcher.stop_after_min);
+  return merged;
+}
+
+export function loadSettings() {
+  return normalizeSettings(readJson(settingsFile(), null));
+}
+
+export function saveSettings(settings) {
+  const normalized = normalizeSettings(settings);
+  writeJson(settingsFile(), normalized);
+  return normalized;
+}
+
+// The settings file is meant to be read and edited by hand, so it is written in full the
+// first time rather than left implicit.
+export function ensureSettingsFile() {
+  if (readJson(settingsFile(), null) === null) saveSettings(DEFAULT_SETTINGS);
+  return loadSettings();
+}
+
+function normalizePath(p) {
+  return String(p).replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+}
+
+function isUnder(path, root) {
+  const p = normalizePath(path);
+  const r = normalizePath(root);
+  return Boolean(r) && (p === r || p.startsWith(r + '/'));
+}
+
+export function isPathInScope(path, settings) {
+  if (typeof path !== 'string' || !path) return settings.include_paths.length === 0;
+  if (settings.exclude_paths.some(root => isUnder(path, root))) return false;
+  if (settings.include_paths.length === 0) return true;
+  return settings.include_paths.some(root => isUnder(path, root));
+}

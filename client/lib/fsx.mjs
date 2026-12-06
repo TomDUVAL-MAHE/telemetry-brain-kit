@@ -1,0 +1,116 @@
+import {
+  closeSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, rmdirSync,
+  statSync, writeFileSync,
+} from 'node:fs';
+import { dirname } from 'node:path';
+
+export function readJson(file, fallback = null) {
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'));
+  } catch {
+    return fallback;
+  }
+}
+
+export function writeText(file, text) {
+  mkdirSync(dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, text);
+  try {
+    renameSync(tmp, file);
+  } catch (error) {
+    // Windows refuses to rename over a file another process holds open: fall back to a
+    // plain write rather than losing the data.
+    try {
+      writeFileSync(file, text);
+    } finally {
+      rmSync(tmp, { force: true });
+    }
+    if (!statSafe(file)) throw error;
+  }
+}
+
+export function writeJson(file, value) {
+  writeText(file, JSON.stringify(value, null, 2) + '\n');
+}
+
+export function statSafe(p) {
+  try {
+    return statSync(p);
+  } catch {
+    return null;
+  }
+}
+
+export function sleepSync(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+// A lock older than `staleMs` is taken over. When the lock cannot be taken in time, `fn`
+// still runs: a hook must never hang a session because of a lock.
+export function withLock(target, fn, { waitMs = 2000, staleMs = 10000 } = {}) {
+  const lockDir = `${target}.lock`;
+  mkdirSync(dirname(lockDir), { recursive: true });
+  const started = Date.now();
+  let held = false;
+  while (Date.now() - started < waitMs) {
+    try {
+      mkdirSync(lockDir);
+      held = true;
+      break;
+    } catch {
+      const st = statSafe(lockDir);
+      if (st && Date.now() - st.mtimeMs > staleMs) {
+        try { rmdirSync(lockDir); } catch { /* another process got there first */ }
+      }
+      sleepSync(25);
+    }
+  }
+  try {
+    return fn();
+  } finally {
+    if (held) {
+      try { rmdirSync(lockDir); } catch { /* already gone */ }
+    }
+  }
+}
+
+// Streams line by line: a session log can weigh hundreds of megabytes.
+export function forEachLine(file, onLine, { maxLineBytes = 32 * 1024 * 1024 } = {}) {
+  const fd = openSync(file, 'r');
+  try {
+    const chunk = Buffer.allocUnsafe(1024 * 1024);
+    let pending = [];
+    let pendingBytes = 0;
+    let skipping = false;
+    for (;;) {
+      const read = readSync(fd, chunk, 0, chunk.length, null);
+      if (read === 0) break;
+      let from = 0;
+      for (;;) {
+        const nl = chunk.indexOf(10, from);
+        if (nl === -1 || nl >= read) break;
+        if (!skipping) {
+          pending.push(Buffer.from(chunk.subarray(from, nl)));
+          onLine(Buffer.concat(pending).toString('utf8'));
+        }
+        pending = [];
+        pendingBytes = 0;
+        skipping = false;
+        from = nl + 1;
+      }
+      if (from < read && !skipping) {
+        pending.push(Buffer.from(chunk.subarray(from, read)));
+        pendingBytes += read - from;
+        if (pendingBytes > maxLineBytes) {
+          pending = [];
+          pendingBytes = 0;
+          skipping = true;
+        }
+      }
+    }
+    if (!skipping && pending.length) onLine(Buffer.concat(pending).toString('utf8'));
+  } finally {
+    closeSync(fd);
+  }
+}
