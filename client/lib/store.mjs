@@ -118,9 +118,17 @@ function processTranscript(transcript, { index, settings, base, brain, peaks, re
   return entry;
 }
 
+// A session whose last activity falls inside a pause stays unrecorded: that is what the
+// person asked for, even though its log is still on disk when the plugin resumes.
+function duringPause(mtimeMs, index) {
+  if (index.paused_at && mtimeMs >= Date.parse(index.paused_at)) return true;
+  return (index.pauses || []).some(p => mtimeMs >= Date.parse(p.from) && mtimeMs <= Date.parse(p.to));
+}
+
 function needsProcessing(transcript, index) {
   const known = index.sessions[transcript.session_id];
   if (index.purged_at && transcript.mtime_ms <= Date.parse(index.purged_at)) return false;
+  if (duringPause(transcript.mtime_ms, index)) return false;
   return !known || known.mtime_ms !== transcript.mtime_ms || known.size !== transcript.size;
 }
 
