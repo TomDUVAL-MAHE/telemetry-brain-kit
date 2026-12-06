@@ -283,7 +283,7 @@ dd { margin: 0; overflow-wrap: anywhere; }
       var pairs = [
         ['Système', m.system.platform + ' ' + m.system.release + ' (' + m.system.arch + ')'],
         ['Processeur', (m.system.cpu_model || 'inconnu') + ', ' + m.system.cpu_count + ' cœurs'],
-        ['Mémoire', nf1.format(m.system.memory_total_gb) + ' Go, dont ' + nf1.format(m.system.memory_free_gb) + ' Go libres au relevé'],
+        ['Mémoire', nf1.format(m.system.memory_total_gb) + ' Go' + (m.system.memory_free_gb === null ? '' : ', dont ' + nf1.format(m.system.memory_free_gb) + ' Go libres au relevé')],
         ['Outils trouvés', tools.join(', ') || 'aucun'],
         ["Configuration de l'assistant", num(ai.skills.length) + ' skills, ' + num(ai.agents.length) + ' agents, ' + num(ai.plugins.length) + ' plugins, ' + num(ai.mcp_servers.length) + ' serveurs MCP'],
         ["Autres outils d'IA configurés", others.join(', ') || 'aucun'],

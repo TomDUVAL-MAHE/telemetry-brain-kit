@@ -105,7 +105,8 @@ export function collectMachineSnapshot({ run = defaultRun, now = Date.now(), car
       cpu_count: processors.length,
       cpu_model: processors[0] ? processors[0].model.trim() : null,
       memory_total_gb: Math.round((10 * totalmem()) / GB) / 10,
-      memory_free_gb: Math.round((10 * freemem()) / GB) / 10,
+      // macOS keeps almost no memory "free" by design, so the figure would only alarm.
+      memory_free_gb: platform() === 'darwin' ? null : Math.round((10 * freemem()) / GB) / 10,
     },
     tools: toolVersions(run),
     ai: aiConfigurations(),
