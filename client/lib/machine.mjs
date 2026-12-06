@@ -2,7 +2,7 @@
 // exist, memory. Never documents, browsers or messaging, and never the content of a
 // configuration file: names only.
 
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { arch, cpus, freemem, homedir, platform, release, totalmem, version as osVersion } from 'node:os';
 import { join } from 'node:path';
@@ -17,23 +17,24 @@ const VERSION_PATTERN = /\d+\.\d+(\.\d+)?/;
 const GB = 1024 ** 3;
 
 // Windows launches most developer tools through .cmd shims, which only a shell can start.
+// The tools are asked all at once: one slow or missing tool must not hold the others.
 function defaultRun(tool) {
-  return execFileSync(tool, ['--version'], {
-    encoding: 'utf8', timeout: 4000, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], shell: process.platform === 'win32',
+  return new Promise((resolve, reject) => {
+    execFile(tool, ['--version'], { encoding: 'utf8', timeout: 3000, windowsHide: true, shell: process.platform === 'win32' },
+      (error, stdout) => (error ? reject(error) : resolve(stdout)));
   });
 }
 
-export function toolVersions(run = defaultRun) {
-  const versions = {};
-  for (const tool of TOOLS) {
+export async function toolVersions(run = defaultRun) {
+  const entries = await Promise.all(TOOLS.map(async tool => {
     try {
-      const match = VERSION_PATTERN.exec(String(run(tool)));
-      versions[tool] = match ? match[0] : 'present';
+      const match = VERSION_PATTERN.exec(String(await run(tool)));
+      return [tool, match ? match[0] : 'present'];
     } catch {
-      versions[tool] = null;
+      return [tool, null];
     }
-  }
-  return versions;
+  }));
+  return Object.fromEntries(entries);
 }
 
 function listNames(dir, { directoriesOnly = false, suffix = null } = {}) {
@@ -104,7 +105,7 @@ function workspaces(cards) {
   return Object.entries(counts).map(([folder, sessions]) => ({ folder, sessions })).sort((a, b) => b.sessions - a.sessions).slice(0, 12);
 }
 
-export function collectMachineSnapshot({ run = defaultRun, now = Date.now(), cards = readCards() } = {}) {
+export async function collectMachineSnapshot({ run = defaultRun, now = Date.now(), cards = readCards() } = {}) {
   const processors = cpus();
   const watcherState = readJson(join(stateDir(), 'watcher-state.json'), null);
   return {
@@ -121,7 +122,7 @@ export function collectMachineSnapshot({ run = defaultRun, now = Date.now(), car
       // macOS keeps almost no memory "free" by design, so the figure would only alarm.
       memory_free_gb: platform() === 'darwin' ? null : Math.round((10 * freemem()) / GB) / 10,
     },
-    tools: toolVersions(run),
+    tools: await toolVersions(run),
     ai: aiConfigurations(),
     workspaces: workspaces(cards),
     cards_folder: tildify(cardsDir()),
@@ -129,10 +130,10 @@ export function collectMachineSnapshot({ run = defaultRun, now = Date.now(), car
   };
 }
 
-export function refreshMachineSnapshot({ maxAgeHours = 24, run = defaultRun, now = Date.now() } = {}) {
+export async function refreshMachineSnapshot({ maxAgeHours = 24, run = defaultRun, now = Date.now() } = {}) {
   const last = Date.parse(loadIndex().last_machine || '');
   if (Number.isFinite(last) && now - last < maxAgeHours * 3600 * 1000 && statSafe(machineFile())) return readJson(machineFile(), null);
-  const snapshot = collectMachineSnapshot({ run, now });
+  const snapshot = await collectMachineSnapshot({ run, now });
   writeJson(machineFile(), snapshot);
   updateIndex(index => {
     index.last_machine = snapshot.collected_at;

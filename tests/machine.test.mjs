@@ -19,8 +19,8 @@ function skill(root, ...parts) {
   writeFileSync(join(dir, 'SKILL.md'), '---\nname: made-up\n---\n');
 }
 
-test('tool versions are read from the first number each tool prints, missing tools are null', () => {
-  const versions = toolVersions(tool => {
+test('tool versions are read from the first number each tool prints, missing tools are null', async () => {
+  const versions = await toolVersions(async tool => {
     if (tool === 'git') return 'git version 2.44.0\n';
     if (tool === 'node') return 'v20.11.1';
     if (tool === 'code') return 'no number here';
@@ -60,8 +60,8 @@ test('AI configurations are listed by name only, never by content', () => {
   assert.ok(!JSON.stringify(ai).includes('secret-value-123'));
 });
 
-test('the machine snapshot describes the system without any account name', () => {
-  const snapshot = collectMachineSnapshot({ run: () => { throw new Error('not found'); }, cards: [{ project: { cwd: '~/work/shop-api' } }, { project: { cwd: '~/work/web-front' } }] });
+test('the machine snapshot describes the system without any account name', async () => {
+  const snapshot = await collectMachineSnapshot({ run: () => { throw new Error('not found'); }, cards: [{ project: { cwd: '~/work/shop-api' } }, { project: { cwd: '~/work/web-front' } }] });
 
   assert.equal(snapshot.schema, 1);
   assert.equal(snapshot.system.platform, process.platform);

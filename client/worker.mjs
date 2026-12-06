@@ -32,7 +32,7 @@ export async function runWorker({ transcript = null, budgetMs = 20000 } = {}) {
     try {
       caught = catchUp({ settings, budgetMs });
       purged = applyRetention(settings);
-      refreshMachineSnapshot({ maxAgeHours: 24 });
+      await refreshMachineSnapshot({ maxAgeHours: 24 });
       writeReport();
     } finally {
       unlock(lock);

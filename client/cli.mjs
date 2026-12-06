@@ -55,7 +55,7 @@ async function refresh(settings, { budgetMs = 15000 } = {}) {
   if (!settings.enabled) return { processed: 0, cards: 0, remaining: 0 };
   const caught = catchUp({ settings, budgetMs });
   applyRetention(settings);
-  refreshMachineSnapshot({ maxAgeHours: 24 });
+  await refreshMachineSnapshot({ maxAgeHours: 24 });
   writeReport();
   return caught;
 }
@@ -281,7 +281,7 @@ const commands = {
 
   async machine({ flags }) {
     bootstrap();
-    json(flags.fresh ? collectMachineSnapshot() : refreshMachineSnapshot({ maxAgeHours: 24 }));
+    json(flags.fresh ? await collectMachineSnapshot() : await refreshMachineSnapshot({ maxAgeHours: 24 }));
   },
 
   async watcher({ positional }) {
