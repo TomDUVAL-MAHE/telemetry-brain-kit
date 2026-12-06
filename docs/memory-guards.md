@@ -16,7 +16,9 @@ There is no lock file to release, because a killed or backgrounded command would
 
 **What a session is.** A process whose executable is named exactly `claude` (or `claude.exe`), or `node` running the `@anthropic-ai/claude-code` package, with no such process above it. The match is case-sensitive on purpose: the desktop application's own process is `Claude`, and taking it for a session would merge every session it hosts into one.
 
-**Settings**: `heavy_guard.enabled`, `heavy_guard.max_workers` (2), `heavy_guard.max_heavy` (1; 0 removes rule B).
+**Settings**: `heavy_guard.enabled`, `heavy_guard.max_workers` (2), `heavy_guard.max_heavy` (1; 0 removes rule B). While the plugin is paused, the guard says nothing.
+
+A test runner in watch mode is still asked to cap its workers (rule A), but never counts as a heavy command (rule B).
 
 Every denial appends one line to `telemetry-state/guard-log.jsonl` with the rule and the program or script name, never the command line. The weekly review reads it.
 
@@ -38,7 +40,7 @@ The watcher recomputes a target state at every sample. It never suspends "one mo
 
 - A session that leaves the target state while pressure is warn or critical is resumed at once.
 - Suspended time accumulates per shell (pid and start time) across resume and suspend cycles. At `stop_after_min` minutes, under pressure, the command is stopped: the stop notice is written first, then terminate and continue are sent, children before the shell; whatever is left a few seconds later is force-killed. Under normal pressure nothing is stopped: the session is resumed instead.
-- Before any signal, the pid must still be the same process (same start time, same command line). Suspended pids are written to the state file before the suspend signal, so a crash never leaves an unknown process frozen: the next start resumes them.
+- Before any signal, the pid must still be the same process: same start time for every signal, and the same command line as well before a resume or a terminate. Suspended pids are written to the state file before the suspend signal, so a crash never leaves an unknown process frozen: the next start resumes them.
 - On exit, everything is resumed. The watcher exits by itself when the plugin is paused, when it is turned off, or when no session has been seen for a while.
 
 The session whose command was stopped is told once, through the guard's hook: which command, why, that it is not a defect of its code, and how to relaunch.
@@ -51,7 +53,7 @@ The session whose command was stopped is told once, through the guard's hook: wh
 | Footprint | `top -l 1 -stats pid,mem` (physical footprint, compressed memory included) | `Pss + SwapPss` from `smaps_rollup` | private memory from `Get-Process` |
 | What can be suspended | the shell tool's shells and their children | the same | heavy commands only |
 | Suspend | `SIGSTOP` / `SIGCONT` | `SIGSTOP` / `SIGCONT` | not available: the bounded stop is the only effect |
-| Stop | `SIGTERM`, then `SIGKILL` | `SIGTERM`, then `SIGKILL` | `taskkill /T /F` |
+| Stop | `SIGTERM`, then `SIGKILL` | `SIGTERM`, then `SIGKILL` | `taskkill /T /F`, which takes the whole tree below the command, with no exception |
 | Default | on | off | off |
 
 On macOS the footprint comes from `top`, not from the resident set size: a suspended build can show a few megabytes resident for several gigabytes of real, compressed footprint.

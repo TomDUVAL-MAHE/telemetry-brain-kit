@@ -1,4 +1,4 @@
-import { readJson, writeJson } from './fsx.mjs';
+import { readJson, statSafe, writeJson } from './fsx.mjs';
 import { settingsFile } from './paths.mjs';
 
 export const DEFAULT_SETTINGS = Object.freeze({
@@ -57,8 +57,14 @@ export function normalizeSettings(raw) {
   return merged;
 }
 
+// A settings file that exists but cannot be read is never replaced: the person edited it,
+// and may have meant "paused" or "no excerpts". Until it is repaired the plugin takes the
+// most private reading: paused, no prompt text.
 export function loadSettings() {
-  return normalizeSettings(readJson(settingsFile(), null));
+  if (!statSafe(settingsFile())) return normalizeSettings(null);
+  const raw = readJson(settingsFile(), undefined);
+  if (isPlainObject(raw)) return normalizeSettings(raw);
+  return { ...normalizeSettings(null), enabled: false, prompt_excerpts: 'none', unreadable: true };
 }
 
 export function saveSettings(settings) {
@@ -70,7 +76,7 @@ export function saveSettings(settings) {
 // The settings file is meant to be read and edited by hand, so it is written in full the
 // first time rather than left implicit.
 export function ensureSettingsFile() {
-  if (readJson(settingsFile(), null) === null) saveSettings(DEFAULT_SETTINGS);
+  if (!statSafe(settingsFile())) saveSettings(DEFAULT_SETTINGS);
   return loadSettings();
 }
 

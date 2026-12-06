@@ -83,6 +83,8 @@ async function onSessionEnd(input) {
 }
 
 async function onToolEvent(input) {
+  const { loadSettings } = await import('./lib/settings.mjs');
+  if (!loadSettings().enabled) return null;
   const { decide } = await import('./guard/guard.mjs');
   return decide(input);
 }

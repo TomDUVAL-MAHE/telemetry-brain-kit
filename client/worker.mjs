@@ -8,7 +8,7 @@ import { bootstrap, isUninstalled } from './lib/bootstrap.mjs';
 import { writeReport } from '../report/render.mjs';
 import { isLocked, isMainModule, sleepSync, tryLock, unlock } from './lib/fsx.mjs';
 import { stateDir } from './lib/paths.mjs';
-import { applyRetention, catchUp, processSession } from './lib/store.mjs';
+import { applyRetention, catchUp, processSession, scrubPromptText } from './lib/store.mjs';
 
 function argValue(name) {
   const at = process.argv.indexOf(name);
@@ -32,6 +32,7 @@ export async function runWorker({ transcript = null, budgetMs = 20000 } = {}) {
     try {
       caught = catchUp({ settings, budgetMs });
       purged = applyRetention(settings);
+      if (settings.prompt_excerpts === 'none') scrubPromptText();
       await refreshMachineSnapshot({ maxAgeHours: 24 });
       writeReport();
     } finally {

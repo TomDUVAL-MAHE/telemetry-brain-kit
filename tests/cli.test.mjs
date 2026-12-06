@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, readFileSync, readdirSync, utimesSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, readdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -149,6 +149,34 @@ test('what is said during a pause stays unrecorded, even when the session goes o
   assert.equal(card.prompts.human, 2);
   assert.ok(!JSON.stringify(card).includes('secret-pendant-pause'));
   assert.ok(!readFileSync(join(sandbox.kitDir, 'telemetry', 'index.html'), 'utf8').includes(SECRET));
+});
+
+test('a pause also silences the heavy-command guard', () => {
+  cli('status');
+  const uncapped = { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: ['npx', 'jest'].join(' ') }, cwd: sandbox.root };
+  assert.match(hook(uncapped), /permissionDecision":"deny"/);
+  cli('pause');
+  assert.equal(hook(uncapped), '');
+  assert.equal(readFileSync(join(sandbox.stateDir, 'guard-log.jsonl'), 'utf8').trim().split('\n').length, 1);
+});
+
+test('with an unreadable settings file nothing is recorded and no command overwrites it', () => {
+  writeSession('session-cli-0020');
+  cli('status');
+  const file = join(sandbox.kitDir, 'telemetry-settings.json');
+  const broken = '{ "enabled": false, "prompt_excerpts": "none", }';
+  writeFileSync(file, broken);
+  writeSession('session-cli-0021');
+
+  assert.match(cli('status'), /réglages est illisible/);
+  for (const args of [['pause'], ['resume'], ['settings', 'set', 'retention_days', '30']]) {
+    const result = spawnSync(process.execPath, [CLI, ...args], { env: sandbox.childEnv, encoding: 'utf8', timeout: 60000 });
+    assert.equal(result.status, 1, args.join(' '));
+    assert.match(result.stdout, /illisible/);
+  }
+  assert.equal(readFileSync(file, 'utf8'), broken);
+  assert.equal(existsSync(join(sandbox.kitDir, 'telemetry', 'sessions', 'session-cli-0021.json')), false);
+  assert.equal(readJson(join(sandbox.kitDir, 'telemetry.json')).enabled, false);
 });
 
 test('purge asks for confirmation, then removes the cards and keeps the settings', () => {

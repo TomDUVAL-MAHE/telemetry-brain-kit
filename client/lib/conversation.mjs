@@ -1,12 +1,14 @@
 // Patterns are matched on lowercased text with accents removed, because `\b` only knows
 // ASCII letters: "demandé" or "ça" would otherwise never sit on a word boundary.
 const CORRECTION_PATTERNS = [
-  /^(non|nan|nope|no)\b(?![- ]?(problem|worries|souci))/,
+  /^(non|nan|nope|no)\b(?!-\w)(?! ?(problem|worries|souci))/,
+  /^pas du tout\b/,
   /\bpas (ca|cela)\b/,
   /\b(ce n'est|c'est|c est) pas (ca|ce que|bon|correct|juste)\b/,
   /\b(tu as|t'as|vous avez) mal (compris|lu|fait)\b/,
   /\bmal compris\b/,
-  /\bje (t'ai|vous ai|t ai) (deja )?(dit|demande|precise)\b/,
+  /\bje (t'ai|vous ai|t ai|te l'ai|vous l'ai|t'avais|vous avais|te l'avais) (deja )?(dit|demande|precise)\b/,
+  /\b(tu t'es|vous vous etes) trompe/,
   /\bje n'ai (pas|jamais) demande\b/,
   /\btoujours pas\b/,
   /\bencore (faux|casse|rate|la meme erreur|le meme probleme)\b/,

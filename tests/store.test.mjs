@@ -171,10 +171,47 @@ test('a purge is not undone by the next catch-up, and new work still gets a card
   assert.deepEqual(catchUp({ settings }), { processed: 0, cards: 0, remaining: 0 });
   assert.equal(readCards().length, 0);
 
-  const fresh = session({ sessionId: 'session-after-purge' }).writeTo(sandbox.projectsDir);
+  const fresh = session({ sessionId: 'session-after-purge', start: new Date(Date.now() + 5000).toISOString() }).writeTo(sandbox.projectsDir);
   const later = new Date(Date.now() + 10000);
   utimesSync(fresh, later, later);
   assert.equal(catchUp({ settings }).cards, 1);
+});
+
+test('a session that goes on after a purge keeps only what happened since', () => {
+  const { settings } = bootstrap();
+  const b = new TranscriptBuilder({ sessionId: 'session-across-purge', start: new Date(Date.now() - 600 * 1000).toISOString() });
+  b.human('Before the purge: the secret word is carotte-bleue').wait(30).response();
+  const file = b.writeTo(sandbox.projectsDir);
+  catchUp({ settings });
+  purgeCards();
+
+  b.wait(900).human('After the purge: thanks').wait(5).response();
+  writeFileSync(file, b.text());
+  const later = new Date(Date.now() + 10000);
+  utimesSync(file, later, later);
+  catchUp({ settings });
+
+  const [card] = readCards();
+  assert.equal(card.prompts.human, 1);
+  assert.equal(card.conversation.subject, 'After the purge: thanks');
+  assert.ok(!JSON.stringify(card).includes('carotte'));
+});
+
+test('the memory peak seen by the watcher reaches the card of a session under the home folder', () => {
+  const { settings } = bootstrap();
+  const cwd = join(sandbox.home, 'work', 'shop-api');
+  const started = new Date(Date.now() - 3600 * 1000);
+  const b = new TranscriptBuilder({ sessionId: 'session-with-peak', cwd, start: started.toISOString() });
+  b.human('Build the project').wait(30).response();
+  b.writeTo(sandbox.projectsDir);
+  const pad = n => String(n).padStart(2, '0');
+  const day = `${started.getFullYear()}-${pad(started.getMonth() + 1)}-${pad(started.getDate())}`;
+  mkdirSync(sandbox.stateDir, { recursive: true });
+  writeJson(join(sandbox.stateDir, 'watcher-peaks.json'), { '~/work/shop-api': { [day]: 4321 } });
+  catchUp({ settings });
+
+  assert.equal(readCards()[0].memory.peak_footprint_mb, 4321);
+  assert.equal(readCards()[0].project.cwd.replace(/\\/g, '/'), '~/work/shop-api');
 });
 
 test('retention removes cards older than the chosen number of days, zero keeps everything', () => {
@@ -189,13 +226,21 @@ test('retention removes cards older than the chosen number of days, zero keeps e
   assert.deepEqual(readCards().map(c => c.session_id), ['session-recent']);
 });
 
-test('a broken settings file falls back to safe defaults and a broken log does not stop the others', () => {
+test('a settings file that cannot be read is left untouched and read as paused, without prompt text', () => {
   bootstrap();
-  writeFileSync(settingsFile(), '{ not json');
-  const settings = loadSettings();
-  assert.equal(settings.enabled, true);
-  assert.equal(settings.prompt_excerpts, 'short');
+  const broken = '{ "enabled": false, "prompt_excerpts": "none", }';
+  writeFileSync(settingsFile(), broken);
+  const { settings } = bootstrap();
 
+  assert.equal(settings.unreadable, true);
+  assert.equal(settings.enabled, false);
+  assert.equal(settings.prompt_excerpts, 'none');
+  assert.equal(readFileSync(settingsFile(), 'utf8'), broken);
+  assert.equal(readJson(contractFile()).enabled, false);
+});
+
+test('a log cut off in the middle of a line still gives a card', () => {
+  const { settings } = bootstrap();
   const good = session({ sessionId: 'session-good' }).writeTo(sandbox.projectsDir);
   appendFileSync(good, '{"type":"user","message":{"role":"user","content":"cut off in the mid');
   catchUp({ settings });

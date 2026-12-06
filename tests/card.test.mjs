@@ -296,7 +296,9 @@ test('accented French wording is recognised, with composed or decomposed accents
   for (const text of ["c'est très bien", 'bien joué', 'génial, merci']) assert.equal(classifyPrompt(text).validation, true, text);
   assert.equal(classifyPrompt('plus précisément, le total par mois').rephrasing, true);
   assert.equal(hasVerificationCriterion('Le résultat doit répondre au critère suivant'), true);
+  for (const text of ["Je te l'ai déjà dit", "Je t'avais demandé autre chose", "Tu t'es trompé de fichier", 'Pas du tout']) assert.equal(classifyPrompt(text).correction, true, text);
   assert.equal(classifyPrompt('Ajoute un bouton de recherche').correction, false);
+  assert.equal(classifyPrompt('Non-régression : ajoute des tests').correction, false);
 });
 
 test('the home prefix is shortened whatever the casing of a Windows path', () => {

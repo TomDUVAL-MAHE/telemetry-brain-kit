@@ -38,7 +38,7 @@ Une fiche par session, calculée sans aucun appel à un modèle, à partir des j
 | Outils | Appels et erreurs par outil, par connecteur MCP, refus de permission, skills lancés, sous-agents |
 | Consommation | Tokens par modèle, part relue depuis le cache, taille du contexte, compactions |
 | Second cerveau | Lectures et écritures dans le cerveau, captures, fin de journée faite ou non |
-| Projet | Nom du dossier de travail, branche git |
+| Projet | Dossier de travail (son chemin, avec votre dossier personnel remplacé par `~`), branche git |
 | Poste | Système, versions des outils, configurations d'IA présentes (leurs noms seulement), mémoire |
 
 **Jamais relevé** : vos documents, votre navigateur, vos messageries, le contenu des fichiers que l'assistant lit, le texte complet de vos prompts, votre nom d'utilisateur.
@@ -102,7 +102,9 @@ Dites « télémétrie » à l'assistant, ou utilisez `/telemetry-brain-kit:tele
 | Régler | « télémétrie, garde les fiches 90 jours », « ne relève que ce dossier » |
 | Vérifier l'installation | « télémétrie, diagnostic » |
 
-Ce qui se passe pendant une pause n'est jamais relevé, même après la reprise, et même dans une session commencée avant la pause ou poursuivie après.
+Pendant une pause, rien n'est relevé et les deux gardes mémoire sont arrêtés. Ce qui se passe pendant une pause n'est jamais relevé, même après la reprise, et même dans une session commencée avant la pause ou poursuivie après. Une purge vaut pour tout ce qui la précède : une session qui continue après la purge ne garde que la suite.
+
+Si le fichier de réglages devient illisible après une modification à la main, le plugin ne le remplace pas : il reste en pause, sans aucun texte de prompt, jusqu'à ce que le fichier soit réparé ou supprimé.
 
 ### Les réglages
 
@@ -111,8 +113,8 @@ Ce qui se passe pendant une pause n'est jamais relevé, même après la reprise,
 | `enabled` | `true` | `false` met tout en pause |
 | `prompt_excerpts` | `"short"` | `"none"` ne garde aucun extrait de prompt |
 | `retention_days` | `180` | Les fiches plus anciennes sont supprimées. `0` garde tout |
-| `include_paths` | `[]` | Si la liste n'est pas vide, seules les sessions de ces dossiers ont une fiche |
-| `exclude_paths` | `[]` | Les sessions de ces dossiers n'ont jamais de fiche |
+| `include_paths` | `[]` | Si la liste n'est pas vide, seules les sessions de ces dossiers ont une fiche. Vaut pour les sessions à venir : une purge efface les fiches déjà écrites |
+| `exclude_paths` | `[]` | Les sessions de ces dossiers n'ont jamais de fiche. Même remarque |
 | `weekly_review.reminder` | `true` | Le rappel de la revue au début d'une session |
 | `heavy_guard.enabled` | `true` | Le garde des commandes lourdes |
 | `heavy_guard.max_workers` | `2` | Plafond de workers pour `jest` et `vitest` |
@@ -132,7 +134,16 @@ Entre les deux étapes, le plugin est encore installé mais ne relève plus rien
 
 ## Ce qui est prouvé, système par système
 
-Les tests tournent à chaque modification sur Windows, macOS et Linux. L'essai sur un vrai poste Windows suit la liste [docs/windows-checklist.md](docs/windows-checklist.md).
+| | macOS | Linux | Windows |
+|---|---|---|---|
+| Tests automatiques, à chaque modification | Oui | Oui | Oui |
+| Installation du plugin dans une configuration vierge | Oui | Oui | Oui |
+| Vraies sessions : hooks, fiche, rattrapage, garde, skills, page | Oui | Non | Non |
+| Veilleur de mémoire sur une vraie session | Oui, sur une session d'essai, pression et budget forcés | Non : seulement sur des processus de substitution, dans un conteneur | Non |
+
+Pas encore essayé nulle part : le plugin installé dans l'application de bureau elle-même (seul le programme qu'elle embarque a été essayé, piloté de la même façon), et un terminal interactif. Dans les deux cas, une session dont la fin n'est pas vue reçoit sa fiche au démarrage de la suivante.
+
+L'essai sur un vrai poste Windows suit la liste [docs/windows-checklist.md](docs/windows-checklist.md).
 
 ## Pour les développeurs
 

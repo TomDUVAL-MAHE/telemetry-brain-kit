@@ -160,7 +160,7 @@ test('another program -w is never rewritten and the correction is accepted', () 
   assertFixed('npm -w web exec jest', '/home/sam/work/shop-api', NO_SCRIPTS, 'npm -w web exec jest --maxWorkers=2');
   assertFixed('pnpm -w exec jest', '/home/sam/work/shop-api', NO_SCRIPTS, 'pnpm -w exec jest --maxWorkers=2');
   assertFixed('caffeinate -w 4242 npx jest', '/home/sam/work/shop-api', NO_SCRIPTS, 'caffeinate -w 4242 npx jest --maxWorkers=2');
-  assertFixed('npx jest -w 8', '/home/sam/work/shop-api', NO_SCRIPTS, 'npx jest -w 8 --maxWorkers=2');
+  assertFixed('npx jest -w 8', '/home/sam/work/shop-api', NO_SCRIPTS, 'npx jest -w 2');
   assert.equal(capWorkers("npx -c 'jest --ci'", '/home/sam/work/shop-api', 2, NO_SCRIPTS), null);
 });
 
@@ -245,4 +245,11 @@ test('isHeavyCommand never throws', () => {
   assert.equal(isHeavyCommand('npm test', jestApp), true);
   assert.equal(isHeavyCommand(undefined, undefined), false);
   assert.equal(isHeavyCommand({ not: 'a command' }, 42), false);
+});
+
+test('the short worker flag of the test runner is lowered in place', () => {
+  const command = ['npx', 'jest', '-w', '8', 'src'].join(' ');
+  const found = capWorkers(command, '/home/sam/work/shop-api', 2, () => null);
+  assert.equal(found.corrected, ['npx', 'jest', '-w', '2', 'src'].join(' '));
+  assert.equal(capWorkers(found.corrected, '/home/sam/work/shop-api', 2, () => null), null);
 });

@@ -35,3 +35,4 @@ node "${CLAUDE_PLUGIN_ROOT}/client/cli.mjs" <commande>
 - Une purge et une désinstallation avec `--purge` sont définitives : tu demandes un accord explicite avant, à chaque fois.
 - Tu n'envoies jamais une fiche, un export ou un extrait nulle part. Si la personne veut transmettre son export, c'est elle qui le fait.
 - Si une commande échoue, donne l'erreur telle quelle et lance `doctor`.
+- Si la sortie dit que le fichier de réglages est illisible, ne le réécris pas de toi-même : montre son chemin, propose de le corriger avec la personne ou de le supprimer pour revenir aux réglages par défaut.

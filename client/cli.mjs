@@ -10,7 +10,7 @@ import { listProcesses } from './guard/processes.mjs';
 import { bootstrap, markUninstalled, reactivate } from './lib/bootstrap.mjs';
 import { writeReport } from '../report/render.mjs';
 import { writeExport } from './lib/export.mjs';
-import { isMainModule, readJson, statSafe, writeJson } from './lib/fsx.mjs';
+import { isMainModule, readJson, sleepSync, statSafe } from './lib/fsx.mjs';
 import { collectMachineSnapshot, installedSkills, refreshMachineSnapshot } from './lib/machine.mjs';
 import {
   brainPath, cardsDir, claudeProjectsDir, contractFile, kitDir, machineFile, reportFile, settingsFile, stateDir,
@@ -55,9 +55,19 @@ async function refresh(settings, { budgetMs = 15000 } = {}) {
   if (!settings.enabled) return { processed: 0, cards: 0, remaining: 0 };
   const caught = catchUp({ settings, budgetMs });
   applyRetention(settings);
+  if (settings.prompt_excerpts === 'none') scrubPromptText();
   await refreshMachineSnapshot({ maxAgeHours: 24 });
   writeReport();
   return caught;
+}
+
+const UNREADABLE = () => `Le fichier de réglages est illisible : ${settingsFile()}. Tant qu'il n'est pas réparé, la télémétrie reste en pause et ne garde aucun texte de prompt. Corrigez-le, ou supprimez-le pour revenir aux réglages par défaut.`;
+
+function refuseIfUnreadable() {
+  if (!loadSettings().unreadable) return false;
+  out(UNREADABLE());
+  process.exitCode = 1;
+  return true;
 }
 
 function windowOf(flags, defaultDays) {
@@ -125,7 +135,8 @@ const commands = {
       heavy_guard: settings.heavy_guard.enabled,
       memory_watcher: await watcherInfo(settings),
     };
-    if (flags.json) return json(status);
+    if (flags.json) return json({ ...status, settings_unreadable: Boolean(settings.unreadable) });
+    if (settings.unreadable) out(UNREADABLE());
     out([
       `Télémétrie locale : ${status.enabled ? 'active' : 'en pause'}.`,
       `Fiches : ${count(status.sessions_with_card, 'session', 'sessions')}${status.first_card ? `, du ${status.first_card} au ${status.last_card}` : ''}.`,
@@ -200,6 +211,7 @@ const commands = {
 
   async pause() {
     bootstrap();
+    if (refuseIfUnreadable()) return;
     saveSettings({ ...loadSettings(), enabled: false });
     bootstrap();
     updateIndex(index => {
@@ -211,6 +223,7 @@ const commands = {
 
   async resume() {
     bootstrap();
+    if (refuseIfUnreadable()) return;
     const settings = saveSettings({ ...loadSettings(), enabled: true });
     bootstrap();
     updateIndex(index => {
@@ -237,6 +250,7 @@ const commands = {
     bootstrap();
     const [action, key, ...rest] = positional;
     if (action === 'set' && key) {
+      if (refuseIfUnreadable()) return;
       if (getDotted(DEFAULT_SETTINGS, key) === undefined) return out(`Réglage inconnu : ${key}. Les réglages existants sont dans ${settingsFile()}`);
       const next = JSON.parse(JSON.stringify(loadSettings()));
       setDotted(next, key, parseValue(rest.join(' ')));
@@ -253,7 +267,11 @@ const commands = {
   },
 
   async uninstall({ flags }) {
-    await watcher(m => m.stopWatcher());
+    // The watcher writes its state once more while it exits: wait for it, or that write
+    // would bring back the folder a purge is about to remove.
+    if (await watcher(m => m.stopWatcher())) {
+      for (let i = 0; i < 30 && (await watcher(m => m.watcherStatus().running)); i++) sleepSync(100);
+    }
     const previousPurge = loadIndex().purged_at;
     rmSync(contractFile(), { force: true });
     const lines = ['Le plugin ne se signale plus au second cerveau. Ses hooks ne font plus rien, et le veilleur de mémoire est arrêté.'];
@@ -304,6 +322,7 @@ const commands = {
     } catch (error) {
       check('dossiers', false, `écriture impossible dans ${kitDir()} : ${error.code || error.message}`);
     }
+    check('réglages', settings && !settings.unreadable, settings && settings.unreadable ? `illisibles, à réparer : ${settingsFile()}` : settingsFile());
     const contract = readJson(contractFile(), null);
     check('contrat', contract && contract.version === 1 && typeof contract.cards_path === 'string', contractFile());
     const projects = statSafe(claudeProjectsDir());

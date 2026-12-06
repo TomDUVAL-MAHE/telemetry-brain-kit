@@ -251,6 +251,13 @@ function fixSegment(text, resolved, maxWorkers) {
   }
   const existing = /(?<=^|\s)(--maxWorkers|--max-workers)(=|\s+)([^\s'"]+)/g;
   if (existing.test(tail)) return head + tail.replace(existing, (match, flag, sep) => `${flag}${sep}${maxWorkers}`);
+  // The short form of the test runner. Only a numeric value is rewritten: `-w` followed
+  // by a name is a package manager's workspace option.
+  const short = /(?<=\s)-w(=|\s+)\d+(?=\s|$)/;
+  const runnerAt = tail.search(/(^|[\s/\\])jest(\.[cm]?js|\.cmd)?(\s|$)/);
+  if (runnerAt > -1 && short.test(tail.slice(runnerAt))) {
+    return head + tail.slice(0, runnerAt) + tail.slice(runnerAt).replace(short, (match, sep) => `-w${sep}${maxWorkers}`);
+  }
   return `${text} --maxWorkers=${maxWorkers}`;
 }
 

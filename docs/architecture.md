@@ -88,7 +88,7 @@ Every entry point (hook, worker, CLI) calls `bootstrap()`, so a plugin installed
 |---|---|---|
 | `~/.brain-kit/config.json` | the brain installer | `{ "version": 1, "brain_path": "…" }`. Read-only here. |
 | `~/.brain-kit/telemetry.json` | this plugin | `{ "version": 1, "enabled": true, "cards_path": "…" }`. Tells the brain's own skills to hand over. `enabled` is `false` while paused; the file is removed by `uninstall`. |
-| `~/.brain-kit/telemetry-settings.json` | this plugin, and the person | Settings, written in full so they can be read and edited by hand. |
+| `~/.brain-kit/telemetry-settings.json` | this plugin, and the person | Settings, written in full so they can be read and edited by hand. A file that no longer parses is never replaced: the plugin stays paused, with no prompt text, until it is repaired or removed. |
 | `~/.brain-kit/telemetry-uninstalled.json` | this plugin | Left by `uninstall`. While it exists, hooks and the worker do nothing, so a plugin that is still installed cannot rebuild what was removed. Any other explicit command removes it. |
 | `~/.brain-kit/telemetry-state/` | this plugin | `index.json` (which log gave which card, last review, pauses, purge date), locks, `guard-log.jsonl`, watcher files. |
 | `<brain>/system/telemetry/` or `~/.brain-kit/telemetry/` | this plugin | `sessions/*.json`, `index.html`, `machine.json`, `reviews/`, `exports/`. |

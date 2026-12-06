@@ -108,7 +108,8 @@ function processTranscript(transcript, { index, settings, base, brain, peaks, re
       removeCard(base, transcript.session_id);
       return entry;
     }
-    const peak = trace.cwd && card.time.date && peaks[trace.cwd] ? peaks[trace.cwd][card.time.date] : null;
+    const perDay = trace.cwd ? peaks[tildify(trace.cwd)] || peaks[trace.cwd] : null;
+    const peak = perDay && card.time.date ? perDay[card.time.date] : null;
     if (Number.isFinite(peak)) card.memory.peak_footprint_mb = Math.round(peak);
     writeJson(cardFile(base, transcript.session_id), card);
     entry.status = 'card';
@@ -122,6 +123,9 @@ function processTranscript(transcript, { index, settings, base, brain, peaks, re
 function pauseIntervals(index) {
   const intervals = (index.pauses || []).map(p => [Date.parse(p.from), Date.parse(p.to)]);
   if (index.paused_at) intervals.push([Date.parse(index.paused_at), Infinity]);
+  // A purge works like a pause that covers everything before it: a session that goes on
+  // after the purge keeps only what happened since.
+  if (index.purged_at) intervals.push([0, Date.parse(index.purged_at)]);
   return intervals.filter(([from, to]) => Number.isFinite(from) && !Number.isNaN(to));
 }
 
