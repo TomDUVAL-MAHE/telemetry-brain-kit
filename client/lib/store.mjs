@@ -99,6 +99,7 @@ function processTranscript(transcript, { index, settings, base, brain, peaks, re
       trace = readSessionTrace(transcript.file, { skipUuids: ancestry.uuids, subagentBudgetMs });
       entry.ancestors = ancestry.used;
     }
+    trace = withoutPausedEvents(trace, pauseIntervals(index));
     const card = buildCard(trace, {
       promptExcerpts: settings.prompt_excerpts, brainPath: brain, tildify, isHeavyCommand, recovered,
     });
@@ -118,17 +119,26 @@ function processTranscript(transcript, { index, settings, base, brain, peaks, re
   return entry;
 }
 
-// A session whose last activity falls inside a pause stays unrecorded: that is what the
-// person asked for, even though its log is still on disk when the plugin resumes.
-function duringPause(mtimeMs, index) {
-  if (index.paused_at && mtimeMs >= Date.parse(index.paused_at)) return true;
-  return (index.pauses || []).some(p => mtimeMs >= Date.parse(p.from) && mtimeMs <= Date.parse(p.to));
+function pauseIntervals(index) {
+  const intervals = (index.pauses || []).map(p => [Date.parse(p.from), Date.parse(p.to)]);
+  if (index.paused_at) intervals.push([Date.parse(index.paused_at), Infinity]);
+  return intervals.filter(([from, to]) => Number.isFinite(from) && !Number.isNaN(to));
+}
+
+// What happened during a pause stays unrecorded, even inside a session that started before
+// the pause or went on after it: its events are dropped before the card is built.
+function withoutPausedEvents(trace, intervals) {
+  if (!intervals.length) return trace;
+  const paused = t => t !== null && t !== undefined && intervals.some(([from, to]) => t >= from && t <= to);
+  const events = trace.events.filter(event => !paused(event.t));
+  if (events.length === trace.events.length) return trace;
+  const subagents = { ...trace.subagents, transcripts: 0, scanned: 0, responses: 0, tools_total: 0, tool_errors: 0, by_type: {}, tokens: { input: 0, output: 0, cache_read: 0, cache_creation: 0 } };
+  return { ...trace, events, subagents };
 }
 
 function needsProcessing(transcript, index) {
   const known = index.sessions[transcript.session_id];
   if (index.purged_at && transcript.mtime_ms <= Date.parse(index.purged_at)) return false;
-  if (duringPause(transcript.mtime_ms, index)) return false;
   return !known || known.mtime_ms !== transcript.mtime_ms || known.size !== transcript.size;
 }
 
@@ -229,6 +239,19 @@ export function readCards({ since = null, until = null, base = cardsDir() } = {}
   }
   cards.sort((a, b) => String(a.time.start).localeCompare(String(b.time.start)));
   return cards;
+}
+
+export function scrubPromptText({ base = cardsDir() } = {}) {
+  let scrubbed = 0;
+  for (const card of readCards({ base })) {
+    if (!card.conversation.subject && !card.conversation.excerpts.length && card.conversation.excerpts_kept === false) continue;
+    card.conversation.subject = null;
+    card.conversation.excerpts = [];
+    card.conversation.excerpts_kept = false;
+    writeJson(cardFile(base, card.session_id), card);
+    scrubbed++;
+  }
+  return scrubbed;
 }
 
 export function localDate(ms = Date.now()) {

@@ -19,16 +19,16 @@ node "${CLAUDE_PLUGIN_ROOT}/client/cli.mjs" <commande>
 | Savoir ce qui est relevé | `status`, puis le README du plugin | Résume : durées, prompts, outils, tokens, contexte, accès au second cerveau, système. Jamais ses documents, son navigateur ni ses messageries. |
 | Mettre en pause | `pause` | Plus aucune fiche, gardes mémoire arrêtés. Les sessions tenues pendant la pause ne seront jamais relevées. |
 | Reprendre | `resume` | |
-| Ne garder aucun extrait de prompt | `settings set prompt_excerpts none` | Les fiches déjà écrites gardent leurs extraits : propose une purge si elle veut les effacer. |
+| Ne garder aucun extrait de prompt | `settings set prompt_excerpts none` | Efface aussi les extraits déjà écrits dans les fiches et dans la page. Dis combien de fiches ont été nettoyées (`cards_cleaned`). |
 | Changer la durée de conservation | `settings set retention_days 90` | 0 garde tout. |
 | Limiter le relevé à certains dossiers | `settings set include_paths '["<dossier>"]'` | `exclude_paths` fait l'inverse. |
 | Voir ou changer un autre réglage | `settings`, `settings set <clé> <valeur>` | Le fichier de réglages se lit et se modifie aussi à la main. |
-| Exporter un résumé à montrer | `export --days 30` | Donne les deux chemins. Le résumé n'a ni texte de prompt, ni chemin, ni nom de projet. C'est la personne qui le transmet, pas toi. |
+| Exporter un résumé à montrer | `export --days 30` | Donne les deux chemins. Le résumé n'a ni texte de prompt, ni chemin, ni nom de projet, de connecteur ou de skill. C'est la personne qui le transmet, pas toi. |
 | Effacer ses fiches | `purge` puis, après son accord explicite, `purge --yes` | Dis d'abord combien de fiches partent. C'est définitif. |
 | Régler le garde des commandes lourdes | `settings set heavy_guard.enabled false`, `heavy_guard.max_workers`, `heavy_guard.max_heavy` | |
 | Voir ou arrêter le veilleur de mémoire | `watcher status`, `watcher stop`, `settings set memory_watcher.enabled false` | `true` l'active sur un système où il est inactif par défaut : dis alors qu'il peut arrêter des commandes. |
 | Vérifier l'installation | `doctor` | Redis les lignes « À VOIR ». |
-| Désinstaller | `uninstall` (garde les fiches) ou `uninstall --purge` (efface tout) | Puis donne la commande affichée : `/plugin uninstall telemetry-brain-kit@telemetry-brain-kit`. |
+| Désinstaller | `uninstall` (garde les fiches) ou `uninstall --purge` (efface tout) | Puis donne la commande affichée : `/plugin uninstall telemetry-brain-kit@telemetry-brain-kit`. Tant qu'elle n'est pas lancée, le plugin ne relève plus rien ; toute autre commande de ce skill le réactive, donc n'en lance pas après. |
 
 ## Règles
 

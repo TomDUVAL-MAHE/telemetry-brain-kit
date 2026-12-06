@@ -10,20 +10,31 @@ export const EXPORT_SCHEMA = 1;
 
 const fr = n => new Intl.NumberFormat('fr-FR').format(Math.round(n));
 
+const sum = (rows, key) => rows.reduce((total, row) => total + (row[key] || 0), 0);
+
+// Connector tools carry the connector's name, which can be the name of a product or of a
+// client: they are folded into one anonymous line.
+function builtInTools(tools) {
+  const kept = tools.filter(tool => !tool.name.startsWith('mcp__'));
+  const connectors = tools.filter(tool => tool.name.startsWith('mcp__'));
+  if (connectors.length) kept.push({ name: 'connecteurs MCP', calls: sum(connectors, 'calls'), errors: sum(connectors, 'errors') });
+  return kept;
+}
+
 export function buildExport(cards, { since, until, now = Date.now() } = {}) {
   const summary = aggregate(cards, { since, until });
   return {
     schema: EXPORT_SCHEMA,
     kind: 'telemetry-brain-kit-export',
     generated_at: new Date(now).toISOString(),
-    note: 'Résumé agrégé, sans texte de prompt, sans chemin de fichier, sans nom de projet ni identifiant de session.',
+    note: 'Résumé agrégé, sans texte de prompt, sans chemin de fichier, sans nom de projet, de connecteur ou de skill, sans identifiant de session.',
     window: summary.window,
     totals: summary.totals,
     by_day: summary.by_day,
     by_model: summary.by_model,
-    tools: summary.tools,
-    mcp: summary.mcp,
-    skills: summary.skills,
+    tools: builtInTools(summary.tools),
+    mcp: { servers: summary.mcp.length, calls: sum(summary.mcp, 'calls'), errors: sum(summary.mcp, 'errors') },
+    skills: { distinct: summary.skills.launched.length, launches: sum(summary.skills.launched, 'count') },
     entrypoints: summary.entrypoints,
     permissions: summary.permissions,
     conversation: { ...summary.conversation, excerpts_kept: undefined },

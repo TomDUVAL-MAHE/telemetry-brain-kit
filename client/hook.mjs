@@ -88,6 +88,8 @@ async function onToolEvent(input) {
 }
 
 export async function handle(input) {
+  const { isUninstalled } = await import('./lib/bootstrap.mjs');
+  if (isUninstalled()) return null;
   switch (input.hook_event_name) {
     case 'SessionStart':
       return onSessionStart(input);

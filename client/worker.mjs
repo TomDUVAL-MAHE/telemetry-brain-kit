@@ -3,7 +3,9 @@
 // before the tool gives up on it, far too little to read a long session log.
 
 import { join } from 'node:path';
-import { bootstrap } from './lib/bootstrap.mjs';
+import { refreshMachineSnapshot } from './lib/machine.mjs';
+import { bootstrap, isUninstalled } from './lib/bootstrap.mjs';
+import { writeReport } from '../report/render.mjs';
 import { isLocked, isMainModule, sleepSync, tryLock, unlock } from './lib/fsx.mjs';
 import { stateDir } from './lib/paths.mjs';
 import { applyRetention, catchUp, processSession } from './lib/store.mjs';
@@ -13,20 +15,13 @@ function argValue(name) {
   return at > -1 ? process.argv[at + 1] || null : null;
 }
 
-async function optional(path, run) {
-  try {
-    return await run(await import(path));
-  } catch {
-    return null;
-  }
-}
-
 const LOCK_STALE_MS = 120000;
 
 // The card of the session that just ended is written first and without waiting for anyone.
 // The catch-up of older sessions runs in one worker at a time; a second worker only waits
 // for it, then refreshes the page so it shows the new card.
 export async function runWorker({ transcript = null, budgetMs = 20000 } = {}) {
+  if (isUninstalled()) return { skipped: 'uninstalled' };
   const { settings } = bootstrap();
   if (!settings.enabled) return { skipped: 'paused' };
   const ended = transcript ? processSession(transcript, { settings }) : null;
@@ -37,15 +32,15 @@ export async function runWorker({ transcript = null, budgetMs = 20000 } = {}) {
     try {
       caught = catchUp({ settings, budgetMs });
       purged = applyRetention(settings);
-      await optional('./lib/machine.mjs', m => m.refreshMachineSnapshot({ maxAgeHours: 24 }));
-      await optional('../report/render.mjs', m => m.writeReport());
+      refreshMachineSnapshot({ maxAgeHours: 24 });
+      writeReport();
     } finally {
       unlock(lock);
     }
   } else {
     const started = Date.now();
     while (isLocked(lock, { staleMs: LOCK_STALE_MS }) && Date.now() - started < 45000) sleepSync(200);
-    await optional('../report/render.mjs', m => m.writeReport());
+    writeReport();
   }
   return { ...caught, purged, ended: ended ? ended.status : null };
 }

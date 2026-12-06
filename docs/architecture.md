@@ -89,6 +89,7 @@ Every entry point (hook, worker, CLI) calls `bootstrap()`, so a plugin installed
 | `~/.brain-kit/config.json` | the brain installer | `{ "version": 1, "brain_path": "…" }`. Read-only here. |
 | `~/.brain-kit/telemetry.json` | this plugin | `{ "version": 1, "enabled": true, "cards_path": "…" }`. Tells the brain's own skills to hand over. `enabled` is `false` while paused; the file is removed by `uninstall`. |
 | `~/.brain-kit/telemetry-settings.json` | this plugin, and the person | Settings, written in full so they can be read and edited by hand. |
+| `~/.brain-kit/telemetry-uninstalled.json` | this plugin | Left by `uninstall`. While it exists, hooks and the worker do nothing, so a plugin that is still installed cannot rebuild what was removed. Any other explicit command removes it. |
 | `~/.brain-kit/telemetry-state/` | this plugin | `index.json` (which log gave which card, last review, pauses, purge date), locks, `guard-log.jsonl`, watcher files. |
 | `<brain>/system/telemetry/` or `~/.brain-kit/telemetry/` | this plugin | `sessions/*.json`, `index.html`, `machine.json`, `reviews/`, `exports/`. |
 
@@ -100,4 +101,5 @@ Every entry point (hook, worker, CLI) calls `bootstrap()`, so a plugin installed
 - With `prompt_excerpts: "none"`, a card holds no prompt text (`tests/card.test.mjs`, `tests/cli.test.mjs`).
 - The export holds no prompt text, path, project name or session id (`tests/cli.test.mjs`).
 - The page loads nothing: no remote address, no outside resource, and a content security policy of `default-src 'none'` (`tests/report.test.mjs`).
-- A purge is not undone by the next catch-up; a session held during a pause is never recorded (`tests/store.test.mjs`, `tests/cli.test.mjs`).
+- A purge is not undone by the next catch-up; events that happened during a pause are dropped before a card is built; after an uninstall the hooks rebuild nothing (`tests/store.test.mjs`, `tests/cli.test.mjs`).
+- Turning excerpts off also removes the prompt text already written in cards and in the page (`tests/cli.test.mjs`).

@@ -65,6 +65,17 @@ test('no shipped file calls a network API or a network command', () => {
   assert.deepEqual(offenders, []);
 });
 
+test('every dynamic import names its module in plain text', () => {
+  const offenders = [];
+  for (const file of files) {
+    const source = readFileSync(file, 'utf8');
+    for (const match of source.matchAll(/\bimport\s*\(\s*([^)]*)\)/g)) {
+      if (!/^(['"])[^'"\s]+\1$/.test(match[1].trim())) offenders.push(`${relative(ROOT, file)}: import(${match[1].trim()})`);
+    }
+  }
+  assert.deepEqual(offenders, []);
+});
+
 test('the scanner itself catches a network import', () => {
   const sample = "import { request } from 'node:https';\nconst x = await import('net');\nrequire(\"dgram\");";
   const found = [...sample.matchAll(SPECIFIER)].map(m => m[2].replace(/^node:/, '')).filter(s => NETWORK_MODULES.has(s));

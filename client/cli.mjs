@@ -6,7 +6,9 @@ import { spawn } from 'node:child_process';
 import { readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { aggregate, sessionRows } from './lib/aggregate.mjs';
-import { bootstrap } from './lib/bootstrap.mjs';
+import { listProcesses } from './guard/processes.mjs';
+import { bootstrap, markUninstalled, reactivate } from './lib/bootstrap.mjs';
+import { writeReport } from '../report/render.mjs';
 import { writeExport } from './lib/export.mjs';
 import { isMainModule, readJson, statSafe, writeJson } from './lib/fsx.mjs';
 import { collectMachineSnapshot, installedSkills, refreshMachineSnapshot } from './lib/machine.mjs';
@@ -15,10 +17,11 @@ import {
 } from './lib/paths.mjs';
 import { buildReview, readGuardLog } from './lib/review.mjs';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from './lib/settings.mjs';
-import { applyRetention, catchUp, daysAgo, loadIndex, localDate, purgeCards, readCards, updateIndex } from './lib/store.mjs';
+import { applyRetention, catchUp, daysAgo, loadIndex, localDate, purgeCards, readCards, scrubPromptText, updateIndex } from './lib/store.mjs';
 
 const DAY_MS = 24 * 3600 * 1000;
 const INSTALL_ID = 'telemetry-brain-kit@telemetry-brain-kit';
+const PASSIVE_COMMANDS = new Set(['uninstall', 'help']);
 
 function parseArgs(argv) {
   const positional = [];
@@ -37,9 +40,10 @@ const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const out = text => process.stdout.write(text.endsWith('\n') ? text : text + '\n');
 const json = value => out(JSON.stringify(value, null, 2));
 
-async function optional(path, run) {
+// The watcher is loaded on demand: most commands never need it.
+async function watcher(run) {
   try {
-    return await run(await import(path));
+    return await run(await import('./watcher/launch.mjs'));
   } catch {
     return null;
   }
@@ -52,7 +56,7 @@ async function refresh(settings, { budgetMs = 15000 } = {}) {
   const caught = catchUp({ settings, budgetMs });
   applyRetention(settings);
   refreshMachineSnapshot({ maxAgeHours: 24 });
-  await optional('../report/render.mjs', m => m.writeReport());
+  writeReport();
   return caught;
 }
 
@@ -62,9 +66,8 @@ function windowOf(flags, defaultDays) {
 }
 
 function openInBrowser(file) {
-  const [command, args] = process.platform === 'darwin' ? ['open', [file]]
-    : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', file]]
-      : ['xdg-open', [file]];
+  const command = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer.exe' : 'xdg-open';
+  const args = [file];
   try {
     spawn(command, args, { detached: true, stdio: 'ignore', windowsHide: true }).unref();
     return true;
@@ -96,7 +99,7 @@ function parseValue(raw) {
 }
 
 async function watcherInfo(settings) {
-  const info = await optional('./watcher/launch.mjs', m => ({ ...m.watcherStatus(), wanted: m.watcherWanted(settings, process.platform) }));
+  const info = await watcher(m => ({ ...m.watcherStatus(), wanted: m.watcherWanted(settings, process.platform) }));
   return info || { wanted: false, running: false, pid: null };
 }
 
@@ -153,9 +156,8 @@ const commands = {
   async report({ flags }) {
     const { settings } = bootstrap();
     await refresh(settings);
-    const written = await optional('../report/render.mjs', m => m.writeReport());
-    const opened = flags.open && written ? openInBrowser(reportFile()) : false;
-    json({ report: written ? reportFile() : null, opened });
+    writeReport();
+    json({ report: reportFile(), opened: flags.open ? openInBrowser(reportFile()) : false });
   },
 
   async review({ flags }) {
@@ -203,7 +205,7 @@ const commands = {
     updateIndex(index => {
       index.paused_at = index.paused_at || new Date().toISOString();
     });
-    await optional('./watcher/launch.mjs', m => m.stopWatcher());
+    await watcher(m => m.stopWatcher());
     out("Télémétrie en pause : plus aucune fiche n'est écrite, les gardes mémoire sont arrêtés. Les fiches déjà écrites restent sur le poste. Pour reprendre : « reprends la télémétrie ».");
   },
 
@@ -216,7 +218,7 @@ const commands = {
       index.pauses = [...(index.pauses || []), { from: index.paused_at, to: new Date().toISOString() }].slice(-200);
       index.paused_at = null;
     });
-    await optional('./watcher/launch.mjs', m => m.ensureWatcher(settings));
+    await watcher(m => m.ensureWatcher(settings));
     out('Télémétrie reprise : les prochaines sessions auront leur fiche.');
   },
 
@@ -240,15 +242,21 @@ const commands = {
       setDotted(next, key, parseValue(rest.join(' ')));
       const saved = saveSettings(next);
       bootstrap();
-      return json({ file: settingsFile(), [key]: getDotted(saved, key) });
+      const result = { file: settingsFile(), [key]: getDotted(saved, key) };
+      if (saved.prompt_excerpts === 'none') {
+        result.cards_cleaned = scrubPromptText();
+        writeReport();
+      }
+      return json(result);
     }
     json({ file: settingsFile(), settings: loadSettings() });
   },
 
   async uninstall({ flags }) {
-    await optional('./watcher/launch.mjs', m => m.stopWatcher());
+    await watcher(m => m.stopWatcher());
+    const previousPurge = loadIndex().purged_at;
     rmSync(contractFile(), { force: true });
-    const lines = ['Le plugin ne se signale plus au second cerveau, et le veilleur de mémoire est arrêté.'];
+    const lines = ['Le plugin ne se signale plus au second cerveau. Ses hooks ne font plus rien, et le veilleur de mémoire est arrêté.'];
     if (flags.purge) {
       const cards = cardsDir();
       for (const name of ['sessions', 'reviews', 'exports']) rmSync(join(cards, name), { recursive: true, force: true });
@@ -258,9 +266,11 @@ const commands = {
       } catch { /* already gone */ }
       rmSync(stateDir(), { recursive: true, force: true });
       rmSync(settingsFile(), { force: true });
-      lines.push('Les fiches, la page de lecture, les réglages et l\'état interne sont supprimés.');
+      lines.push("Les fiches, la page de lecture, les réglages et l'état interne sont supprimés.");
     } else lines.push(`Les fiches restent dans ${cardsDir()}. Pour les supprimer aussi : relancez avec --purge.`);
+    markUninstalled(flags.purge ? new Date().toISOString() : previousPurge);
     lines.push(`Il reste à retirer le plugin lui-même : /plugin uninstall ${INSTALL_ID}`);
+    lines.push('Tant que ce n\'est pas fait, rien n\'est relevé. Demander « mon usage » ou « télémétrie » réactive le relevé.');
     out(lines.join('\n'));
   },
 
@@ -277,8 +287,8 @@ const commands = {
   async watcher({ positional }) {
     const { settings } = bootstrap();
     const action = positional[0] || 'status';
-    if (action === 'stop') return json({ stopped: Boolean(await optional('./watcher/launch.mjs', m => m.stopWatcher())) });
-    if (action === 'start') await optional('./watcher/launch.mjs', m => m.ensureWatcher(settings));
+    if (action === 'stop') return json({ stopped: Boolean(await watcher(m => m.stopWatcher())) });
+    if (action === 'start') await watcher(m => m.ensureWatcher(settings));
     json(await watcherInfo(settings));
   },
 
@@ -302,8 +312,8 @@ const commands = {
       const caught = await refresh(settings, { budgetMs: 30000 });
       check('fiches', true, `${count(readCards().length, 'fiche', 'fiches')}, sessions encore à lire : ${caught.remaining}`);
       check('page de lecture', Boolean(statSafe(reportFile())), reportFile());
-      const processes = await optional('./guard/processes.mjs', m => m.listProcesses());
-      check('liste des processus', processes && processes.size > 0, processes ? `${processes.size} processus lus` : 'lecture impossible : le garde des commandes lourdes laisse tout passer');
+      const processes = listProcesses();
+      check('liste des processus', processes.size > 0, processes.size ? `${processes.size} processus lus` : 'lecture impossible : le garde des commandes lourdes laisse tout passer');
       const watcher = await watcherInfo(settings);
       check('veilleur de mémoire', true, watcher.wanted ? (watcher.running ? 'actif' : 'activé, se lance au début de la prochaine session') : 'inactif sur ce système (réglage memory_watcher.enabled)');
     }
@@ -327,6 +337,15 @@ export async function main(argv = process.argv.slice(2)) {
   const { positional, flags } = parseArgs(argv);
   const name = positional[0] || 'help';
   const command = commands[name] || commands.help;
+  if (!PASSIVE_COMMANDS.has(name) && commands[name]) {
+    const purgedAt = reactivate();
+    if (purgedAt) {
+      bootstrap();
+      updateIndex(index => {
+        index.purged_at = index.purged_at && index.purged_at > purgedAt ? index.purged_at : purgedAt;
+      });
+    }
+  }
   await command({ positional: positional.slice(1), flags });
 }
 

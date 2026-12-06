@@ -53,7 +53,7 @@ const REPHRASE_SIMILARITY = 0.6;
 const MIN_SIGNIFICANT_WORDS = 4;
 
 function normalize(text) {
-  return String(text).normalize('NFC').toLowerCase().replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim();
+  return String(text).normalize('NFD').replace(/\p{M}+/gu, '').toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/\s+/g, ' ').trim();
 }
 
 function matchesAny(patterns, text) {

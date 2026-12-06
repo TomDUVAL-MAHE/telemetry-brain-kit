@@ -34,7 +34,7 @@ Une fiche par session, calculée sans aucun appel à un modèle, à partir des j
 |---|---|
 | Temps | Début, fin, temps actif, attente, session laissée ouverte |
 | Échanges | Nombre de prompts écrits, de réponses, d'interruptions, longueur des prompts |
-| Façon de discuter | Corrections, reformulations, validations, premier prompt avec ou sans critère de vérification, et quelques extraits courts des prompts de correction |
+| Façon de discuter | Corrections, reformulations, validations, premier prompt avec ou sans critère de vérification. En texte : le début du premier prompt de chaque session, et le début des prompts de correction ou de reformulation |
 | Outils | Appels et erreurs par outil, par connecteur MCP, refus de permission, skills lancés, sous-agents |
 | Consommation | Tokens par modèle, part relue depuis le cache, taille du contexte, compactions |
 | Second cerveau | Lectures et écritures dans le cerveau, captures, fin de journée faite ou non |
@@ -43,7 +43,7 @@ Une fiche par session, calculée sans aucun appel à un modèle, à partir des j
 
 **Jamais relevé** : vos documents, votre navigateur, vos messageries, le contenu des fichiers que l'assistant lit, le texte complet de vos prompts, votre nom d'utilisateur.
 
-Les extraits de prompt font 120 caractères au plus. Pour n'en garder aucun : « télémétrie, ne garde aucun extrait de prompt ».
+Ces débuts de prompt sont courts : 80 caractères pour le premier prompt d'une session, 120 pour une correction ou une reformulation, dix par session au plus. Pour n'en garder aucun : « télémétrie, ne garde aucun extrait de prompt ». Ce réglage efface aussi ceux qui sont déjà écrits dans les fiches et dans la page.
 
 ## Où ça reste
 
@@ -98,11 +98,11 @@ Dites « télémétrie » à l'assistant, ou utilisez `/telemetry-brain-kit:tele
 | Savoir où vous en êtes | « télémétrie, où j'en suis » |
 | Mettre en pause, reprendre | « mets la télémétrie en pause », « reprends la télémétrie » |
 | Effacer vos fiches | « purge mes fiches » |
-| Exporter un résumé à montrer | « exporte mon usage » : un résumé agrégé, sans texte de prompt, sans chemin, sans nom de projet |
+| Exporter un résumé à montrer | « exporte mon usage » : un résumé agrégé, sans texte de prompt, sans chemin, sans nom de projet, de connecteur ni de skill |
 | Régler | « télémétrie, garde les fiches 90 jours », « ne relève que ce dossier » |
 | Vérifier l'installation | « télémétrie, diagnostic » |
 
-Une session tenue pendant une pause n'est jamais relevée, même après la reprise.
+Ce qui se passe pendant une pause n'est jamais relevé, même après la reprise, et même dans une session commencée avant la pause ou poursuivie après.
 
 ### Les réglages
 
@@ -127,6 +127,8 @@ Dans cet ordre :
 
 1. « désinstalle la télémétrie » : le plugin cesse de se signaler au second cerveau, qui reprend son propre relevé à la demande. Vos fiches restent, sauf si vous demandez de tout effacer.
 2. `/plugin uninstall telemetry-brain-kit@telemetry-brain-kit`
+
+Entre les deux étapes, le plugin est encore installé mais ne relève plus rien : un petit fichier, `~/.brain-kit/telemetry-uninstalled.json`, le lui interdit. Si vous redemandez « mon usage » ou « télémétrie », le relevé reprend.
 
 ## Ce qui est prouvé, système par système
 

@@ -26,6 +26,12 @@ export function settingsFile() {
   return join(kitDir(), 'telemetry-settings.json');
 }
 
+// Left behind by a clean uninstall: while it exists, hooks do nothing, so a plugin that is
+// still installed cannot quietly rebuild what the person asked to remove.
+export function uninstalledFile() {
+  return join(kitDir(), 'telemetry-uninstalled.json');
+}
+
 export function stateDir() {
   return join(kitDir(), 'telemetry-state');
 }
@@ -86,8 +92,13 @@ export function exists(p) {
 // carries the account name of the person.
 export function tildify(p) {
   if (typeof p !== 'string' || !p) return p;
+  // Windows paths are case-insensitive: the same home can be written with another casing.
+  const fold = x => (/^[a-zA-Z]:[\\/]/.test(x) ? x.toLowerCase() : x);
   for (const home of new Set([homedir(), userHome()])) {
-    if (home && (p === home || p.startsWith(home + '/') || p.startsWith(home + '\\'))) {
+    if (!home) continue;
+    const prefix = fold(home);
+    const candidate = fold(p);
+    if (candidate === prefix || candidate.startsWith(prefix + '/') || candidate.startsWith(prefix + '\\')) {
       return '~' + p.slice(home.length);
     }
   }

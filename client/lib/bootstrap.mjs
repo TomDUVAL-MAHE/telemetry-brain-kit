@@ -1,7 +1,8 @@
 import { copyFileSync, mkdirSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { readJson, statSafe, writeJson, writeText } from './fsx.mjs';
-import { cardsDir, contractFile, kitDir, sessionCardsDir, stateDir } from './paths.mjs';
+import { rmSync } from 'node:fs';
+import { cardsDir, contractFile, kitDir, sessionCardsDir, stateDir, uninstalledFile } from './paths.mjs';
 import { ensureSettingsFile } from './settings.mjs';
 
 export const CONTRACT_VERSION = 1;
@@ -37,6 +38,24 @@ function copyMissingCards(fromBase, toBase) {
     } catch { /* an unreadable card is rebuilt from its log later */ }
   }
   return copied;
+}
+
+export function isUninstalled() {
+  return Boolean(statSafe(uninstalledFile()));
+}
+
+export function markUninstalled(purgedAt = null) {
+  mkdirSync(kitDir(), { recursive: true });
+  writeJson(uninstalledFile(), { uninstalled_at: new Date().toISOString(), purged_at: purgedAt });
+}
+
+// Only an explicit command of the person brings the plugin back. A purge date carried by
+// the marker is handed over, so cards purged at uninstall are not rebuilt from old logs.
+export function reactivate() {
+  const marker = readJson(uninstalledFile(), null);
+  if (!marker) return null;
+  rmSync(uninstalledFile(), { force: true });
+  return marker.purged_at || null;
 }
 
 // Every entry point calls this, not only the session-start hook: a plugin installed in the

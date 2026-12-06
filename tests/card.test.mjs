@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildCard, isEmptyCard } from '../client/lib/card.mjs';
+import { classifyPrompt, hasVerificationCriterion } from '../client/lib/conversation.mjs';
+import { tildify } from '../client/lib/paths.mjs';
 import { listTranscripts, readEntryUuids, readSessionTrace } from '../client/sources/claude-code.mjs';
 import { TranscriptBuilder, makeTempDir, removeDir, writeSubagent } from './helpers/transcript.mjs';
 
@@ -284,4 +286,28 @@ test('reads the context size from the last pass and counts the helper model apar
   assert.equal(card.tokens.by_model['claude-test-1'].output, 40);
   assert.deepEqual(card.tokens.by_model['claude-helper-1'], { input: 5, output: 6, cache_read: 7, cache_creation: 0, responses: 0 });
   assert.equal(card.tokens.total, 470 + 18);
+});
+
+test('accented French wording is recognised, with composed or decomposed accents', () => {
+  for (const text of ["Je t'ai déjà dit", "je n'ai pas demandé ça", 'reviens en arrière', 'défais ça', "c'est pas ça", 'encore cassé', "Je t\u2019ai demandé autre chose"]) {
+    assert.equal(classifyPrompt(text).correction, true, text);
+    assert.equal(classifyPrompt(text.normalize('NFD')).correction, true, `${text} (decomposed)`);
+  }
+  for (const text of ["c'est très bien", 'bien joué', 'génial, merci']) assert.equal(classifyPrompt(text).validation, true, text);
+  assert.equal(classifyPrompt('plus précisément, le total par mois').rephrasing, true);
+  assert.equal(hasVerificationCriterion('Le résultat doit répondre au critère suivant'), true);
+  assert.equal(classifyPrompt('Ajoute un bouton de recherche').correction, false);
+});
+
+test('the home prefix is shortened whatever the casing of a Windows path', () => {
+  const saved = process.env.TELEMETRY_BRAIN_KIT_HOME;
+  process.env.TELEMETRY_BRAIN_KIT_HOME = 'C:\\Users\\Sam';
+  try {
+    assert.equal(tildify('c:\\users\\sam\\work\\shop-api'), '~\\work\\shop-api');
+    assert.equal(tildify('C:\\Users\\Sam'), '~');
+    assert.equal(tildify('C:\\Users\\Samuel\\work'), 'C:\\Users\\Samuel\\work');
+  } finally {
+    if (saved === undefined) delete process.env.TELEMETRY_BRAIN_KIT_HOME;
+    else process.env.TELEMETRY_BRAIN_KIT_HOME = saved;
+  }
 });

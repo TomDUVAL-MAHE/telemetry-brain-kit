@@ -2,7 +2,7 @@
 
 One JSON file per session, written to `<cards folder>/sessions/<session id>.json`. A card is computed from the session log alone, with no model call, so the same log always gives the same card. It is rebuilt whenever the log changes.
 
-A card never holds a full prompt, a file's content, a user name or a host name. The working folder is stored with the home directory replaced by `~`.
+A card never holds a full prompt (only the short beginnings listed under `conversation`, and none at all when excerpts are off), a file's content, a user name or a host name. The working folder is stored with the home directory replaced by `~`.
 
 ## Top level
 
