@@ -120,6 +120,7 @@ dd { margin: 0; overflow-wrap: anywhere; }
     if (n < 60) return n + ' min';
     return Math.floor(n / 60) + ' h ' + String(n % 60).padStart(2, '0');
   }
+  function count(n, one, many) { return num(n) + ' ' + (Math.round(n || 0) === 1 ? one : many); }
   function day(iso) { return iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) : ''; }
   function fullDay(iso) { return iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) : ''; }
 
@@ -177,7 +178,8 @@ dd { margin: 0; overflow-wrap: anywhere; }
       col.addEventListener('blur', hide);
       return col;
     }));
-    chart.appendChild(el('div', { class: 'axis' }, [el('span', { text: format(max) }), el('span', { text: format(max / 2) }), el('span', { text: '0' })]));
+    var middle = format(max / 2) === format(max) || format(max / 2) === '0' ? '' : format(max / 2);
+    chart.appendChild(el('div', { class: 'axis' }, [el('span', { text: format(max) }), el('span', { text: middle }), el('span', { text: '0' })]));
     chart.appendChild(el('div', { class: 'plot' }, [cols]));
     var marks = days.length <= 7 ? days : [days[0], days[Math.floor(days.length / 2)], days[days.length - 1]];
     chart.appendChild(el('div', { class: 'ticks' }, marks.map(function (d) { return el('span', { text: day(d.date) }); })));
@@ -205,18 +207,18 @@ dd { margin: 0; overflow-wrap: anywhere; }
     app.textContent = '';
 
     document.getElementById('lede').textContent = t.sessions
-      ? num(t.sessions) + ' sessions du ' + fullDay(s.window.since) + ' au ' + fullDay(s.window.until) + ', sur ' + num(t.active_days) + ' jours actifs.'
+      ? count(t.sessions, 'session', 'sessions') + ' du ' + fullDay(s.window.since) + ' au ' + fullDay(s.window.until) + ', sur ' + count(t.active_days, 'jour actif', 'jours actifs') + '.'
       : 'Aucune session relevée sur cette période.';
 
     app.appendChild(el('section', {}, [el('div', { class: 'grid tiles' }, [
-      tile('Sessions', num(t.sessions), num(t.active_days) + ' jours actifs'),
+      tile('Sessions', num(t.sessions), count(t.active_days, 'jour actif', 'jours actifs')),
       tile('Temps actif', minutes(t.active_min), 'attente : ' + minutes(t.wait_min)),
-      tile('Prompts écrits', num(t.human_prompts), num(t.responses) + " réponses de l'assistant"),
+      tile('Prompts écrits', num(t.human_prompts), count(t.responses, 'réponse', 'réponses') + " de l'assistant"),
       tile('Tokens', compact(t.tokens.total_with_subagents), 'sous-agents compris'),
       tile('Contexte relu du cache', pct(t.cache_share_pct), 'plus haut, moins cher'),
       tile("Erreurs d'outils", pct(t.tool_error_rate_pct), num(t.tool_errors) + ' sur ' + num(t.tools) + ' appels'),
       tile('Corrections', num(s.conversation.corrections), pct(s.conversation.corrections_per_100_prompts).replace(' %', '') + ' pour 100 prompts'),
-      tile('Contexte le plus gros', compact(s.context.peak_tokens_max), num(s.context.sessions_with_compaction) + ' sessions compactées')
+      tile('Contexte le plus gros', compact(s.context.peak_tokens_max), count(s.context.sessions_with_compaction, 'session compactée', 'sessions compactées'))
     ])]));
 
     if (!t.sessions) {
@@ -224,20 +226,20 @@ dd { margin: 0; overflow-wrap: anywhere; }
     } else {
       app.appendChild(section('Mon rythme', 'Le temps actif compte les moments où quelque chose se produit. Une session laissée ouverte ne compte pas.', [
         el('div', { class: 'grid two' }, [
-          dayChart('Temps actif par jour (minutes)', s.by_day, 'active_min', num, function (d) { return [fullDay(d.date), minutes(d.active_min) + ' actives', num(d.sessions) + ' sessions, ' + num(d.human_prompts) + ' prompts']; }),
-          dayChart('Tokens par jour', s.by_day, 'tokens_total', compact, function (d) { return [fullDay(d.date), compact(d.tokens_total) + ' tokens', num(d.sessions) + ' sessions']; })
+          dayChart('Temps actif par jour (minutes)', s.by_day, 'active_min', num, function (d) { return [fullDay(d.date), minutes(d.active_min) + ' de temps actif', count(d.sessions, 'session', 'sessions') + ', ' + count(d.human_prompts, 'prompt', 'prompts')]; }),
+          dayChart('Tokens par jour', s.by_day, 'tokens_total', compact, function (d) { return [fullDay(d.date), compact(d.tokens_total) + ' tokens', count(d.sessions, 'session', 'sessions')]; })
         ])
       ]));
 
       app.appendChild(section('Où va mon temps', null, [el('div', { class: 'grid two' }, [
-        barList('Temps actif par projet', s.by_project.map(function (p) { return { name: p.label, value: p.active_min, extra: num(p.sessions) + ' sessions' }; }), minutes, 'Aucun projet relevé.'),
-        barList('Tokens par modèle', s.by_model.map(function (m) { return { name: m.model, value: m.total, extra: num(m.responses) + ' réponses' }; }), compact, 'Aucun modèle relevé.')
+        barList('Temps actif par projet', s.by_project.map(function (p) { return { name: p.label, value: p.active_min, extra: count(p.sessions, 'session', 'sessions') }; }), minutes, 'Aucun projet relevé.'),
+        barList('Tokens par modèle', s.by_model.map(function (m) { return { name: m.model, value: m.total, extra: count(m.responses, 'réponse', 'réponses') }; }), compact, 'Aucun modèle relevé.')
       ])]));
 
       app.appendChild(section('Mes outils', "Un outil qui échoue souvent coûte des tours pour rien : c'est un bon candidat pour une règle ou un réglage.", [el('div', { class: 'grid two' }, [
-        el('div', { class: 'card' }, [el('h3', { text: 'Outils les plus appelés' }), table(
+        el('div', { class: 'card' }, [el('h3', { text: 'Outils les plus appelés' }), s.tools.length ? table(
           [{ t: 'Outil' }, { t: 'Appels', n: 1 }, { t: 'Erreurs', n: 1 }, { t: "Taux d'erreur", n: 1 }],
-          s.tools.map(function (x) { return [x.name, num(x.calls), num(x.errors), pct(x.error_rate_pct)]; }))]),
+          s.tools.map(function (x) { return [x.name, num(x.calls), num(x.errors), pct(x.error_rate_pct)]; })) : el('p', { class: 'empty', text: 'Aucun outil appelé sur la période.' })]),
         el('div', { class: 'grid' }, [
           barList('Connecteurs MCP', s.mcp.map(function (m) { return { name: m.server, value: m.calls, extra: m.errors ? num(m.errors) + ' erreurs' : '' }; }), num, 'Aucun connecteur appelé sur la période.'),
           barList('Skills lancés', s.skills.launched.map(function (k) { return { name: k.name, value: k.count }; }), num, 'Aucun skill lancé sur la période.')

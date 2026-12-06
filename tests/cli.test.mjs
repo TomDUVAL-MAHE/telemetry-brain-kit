@@ -38,7 +38,7 @@ test('the first command after an install produces cards, the contract file and a
   const text = cli('status');
 
   assert.match(text, /Télémétrie locale : active/);
-  assert.match(text, /1 sessions/);
+  assert.match(text, /Fiches : 1 session,/);
   assert.match(text, /Rien ne sort de ce poste/);
   assert.equal(readJson(join(sandbox.kitDir, 'telemetry.json')).enabled, true);
   assert.ok(existsSync(join(sandbox.kitDir, 'telemetry', 'sessions', 'session-cli-0001.json')));
@@ -127,7 +127,7 @@ test('purge asks for confirmation, then removes the cards and keeps the settings
   cli('status');
   assert.match(cli('purge'), /Rien n'a été supprimé/);
   assert.ok(existsSync(join(sandbox.kitDir, 'telemetry', 'sessions', 'session-cli-0009.json')));
-  assert.match(cli('purge', '--yes'), /1 fiches supprimées/);
+  assert.match(cli('purge', '--yes'), /1 fiche supprimée,/);
   assert.equal(existsSync(join(sandbox.kitDir, 'telemetry', 'sessions', 'session-cli-0009.json')), false);
   assert.ok(existsSync(join(sandbox.kitDir, 'telemetry-settings.json')));
 });
@@ -155,5 +155,5 @@ test('doctor checks the installation and says what it found', () => {
   assert.equal(byName.node.ok, true);
   assert.equal(byName.contrat.ok, true);
   assert.equal(byName['journaux de session'].ok, true);
-  assert.match(byName.fiches.detail, /^1 fiches/);
+  assert.match(byName.fiches.detail, /^1 fiche,/);
 });

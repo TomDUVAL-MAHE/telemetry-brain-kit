@@ -33,6 +33,7 @@ function parseArgs(argv) {
   return { positional, flags };
 }
 
+const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const out = text => process.stdout.write(text.endsWith('\n') ? text : text + '\n');
 const json = value => out(JSON.stringify(value, null, 2));
 
@@ -124,7 +125,7 @@ const commands = {
     if (flags.json) return json(status);
     out([
       `Télémétrie locale : ${status.enabled ? 'active' : 'en pause'}.`,
-      `Fiches : ${status.sessions_with_card} sessions${status.first_card ? `, du ${status.first_card} au ${status.last_card}` : ''}.`,
+      `Fiches : ${count(status.sessions_with_card, 'session', 'sessions')}${status.first_card ? `, du ${status.first_card} au ${status.last_card}` : ''}.`,
       `Dossier des fiches : ${status.cards_folder}`,
       `Page de lecture : ${status.report}`,
       `Réglages : ${status.settings_file}`,
@@ -222,12 +223,12 @@ const commands = {
   async purge({ flags }) {
     bootstrap();
     if (!flags.yes) {
-      const count = readCards().length;
-      return out(`Rien n'a été supprimé. ${count} fiches seraient supprimées, avec la page de lecture, les revues et les exports. Relancez avec --yes pour confirmer.`);
+      const cards = readCards().length;
+      return out(`Rien n'a été supprimé. La purge retirerait ${count(cards, 'fiche', 'fiches')}, avec la page de lecture, les revues et les exports. Relancez avec --yes pour confirmer.`);
     }
     const removed = purgeCards();
     for (const name of ['guard-log.jsonl', 'watcher.log', 'watcher-peaks.json']) rmSync(join(stateDir(), name), { force: true });
-    out(`${removed} fiches supprimées, avec la page de lecture, les revues et les exports. Les réglages sont gardés.`);
+    out(`Purge faite : ${count(removed, 'fiche supprimée', 'fiches supprimées')}, avec la page de lecture, les revues et les exports. Les réglages sont gardés.`);
   },
 
   async settings({ positional }) {
@@ -299,7 +300,7 @@ const commands = {
     check('journaux de session', Boolean(projects), projects ? claudeProjectsDir() : `${claudeProjectsDir()} est absent : aucune session n'a encore tourné sur ce poste`);
     if (settings) {
       const caught = await refresh(settings, { budgetMs: 30000 });
-      check('fiches', true, `${readCards().length} fiches, ${caught.remaining} sessions restent à lire`);
+      check('fiches', true, `${count(readCards().length, 'fiche', 'fiches')}, sessions encore à lire : ${caught.remaining}`);
       check('page de lecture', Boolean(statSafe(reportFile())), reportFile());
       const processes = await optional('./guard/processes.mjs', m => m.listProcesses());
       check('liste des processus', processes && processes.size > 0, processes ? `${processes.size} processus lus` : 'lecture impossible : le garde des commandes lourdes laisse tout passer');
