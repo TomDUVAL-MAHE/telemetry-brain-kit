@@ -1,0 +1,14 @@
+{
+  "name": "telemetry-brain-kit",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local, personal usage telemetry plugin for Claude Code. Nothing leaves the machine.",
+  "type": "module",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test --test-concurrency=2"
+  }
+}

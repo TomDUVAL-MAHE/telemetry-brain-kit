@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Mon usage de l'assistant</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f5f4f1; --surface: #fcfcfb; --line: #e4e2dc; --track: #eceae5;
+  --text: #0b0b0b; --text-2: #52514e; --text-3: #77756f;
+  --series: #2a78d6; --series-soft: #cde2fb; --critical: #d03b3b; --good: #0ca30c;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #121211; --surface: #1a1a19; --line: #30302d; --track: #262624;
+    --text: #f0efec; --text-2: #c3c2b7; --text-3: #96958c;
+    --series: #3987e5; --series-soft: #184f95; --critical: #e66767; --good: #0ca30c;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 1120px; margin: 0 auto; padding: 32px 20px 64px; }
+header { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; justify-content: space-between; margin-bottom: 8px; }
+h1 { font-size: 26px; line-height: 1.2; margin: 0; text-wrap: balance; }
+h2 { font-size: 17px; margin: 0 0 4px; }
+h3 { font-size: 14px; margin: 0 0 10px; color: var(--text-2); font-weight: 600; }
+p { margin: 0; }
+.lede { color: var(--text-2); max-width: 70ch; }
+.privacy { margin: 12px 0 24px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text-2); font-size: 14px; }
+.periods { display: flex; gap: 4px; padding: 3px; background: var(--track); border-radius: 8px; }
+.periods button { border: 0; background: transparent; color: var(--text-2); font: inherit; font-size: 14px; padding: 5px 12px; border-radius: 6px; cursor: pointer; }
+.periods button[aria-pressed="true"] { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 0 0 1px var(--line); }
+.periods button:focus-visible, summary:focus-visible, .col:focus-visible { outline: 2px solid var(--series); outline-offset: 2px; }
+section { margin-top: 28px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px; }
+.grid { display: grid; gap: 14px; }
+.tiles { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.two { grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
+.tile .label { color: var(--text-2); font-size: 13px; }
+.tile .value { font-size: 26px; font-weight: 600; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.tile .hint { color: var(--text-3); font-size: 12.5px; }
+.note { color: var(--text-3); font-size: 13px; margin-top: 10px; }
+.chart { position: relative; display: grid; grid-template-columns: auto 1fr; gap: 0 10px; }
+.axis { display: flex; flex-direction: column; justify-content: space-between; height: 160px; color: var(--text-3); font-size: 11.5px; text-align: right; font-variant-numeric: tabular-nums; }
+.plot { position: relative; height: 160px; border-bottom: 1px solid var(--line); background: linear-gradient(var(--line), var(--line)) 0 0 / 100% 1px no-repeat, linear-gradient(var(--line), var(--line)) 0 50% / 100% 1px no-repeat; }
+.cols { position: absolute; inset: 0; display: flex; align-items: flex-end; gap: 2px; }
+.col { flex: 1 1 0; min-width: 0; height: 100%; display: flex; align-items: flex-end; justify-content: center; border-radius: 4px 4px 0 0; }
+.col:hover, .col:focus-visible { background: var(--track); }
+.col i { display: block; width: 100%; max-width: 24px; background: var(--series); border-radius: 4px 4px 0 0; }
+.ticks { grid-column: 2; display: flex; justify-content: space-between; color: var(--text-3); font-size: 11.5px; margin-top: 4px; }
+.tip { position: absolute; z-index: 5; pointer-events: none; background: var(--text); color: var(--surface); border-radius: 6px; padding: 6px 9px; font-size: 12.5px; line-height: 1.4; white-space: nowrap; transform: translate(-50%, -100%); }
+.bars { display: grid; grid-template-columns: minmax(90px, 32%) 1fr auto; gap: 7px 10px; align-items: center; font-size: 13.5px; }
+.bars .name { overflow-wrap: anywhere; }
+.bars .track { height: 10px; }
+.bars .fill { display: block; height: 10px; min-width: 2px; background: var(--series); border-radius: 0 4px 4px 0; }
+.bars .num { color: var(--text-2); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { text-align: left; padding: 6px 10px 6px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--text-2); font-weight: 600; white-space: nowrap; }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+td.s { color: var(--text-2); max-width: 34ch; overflow-wrap: anywhere; }
+details { margin-top: 12px; }
+summary { cursor: pointer; color: var(--text-2); font-size: 13px; }
+.bad { color: var(--critical); }
+ul.plain { margin: 0; padding-left: 18px; }
+.empty { color: var(--text-3); font-size: 14px; }
+code { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; font-size: 14px; }
+dt { color: var(--text-2); }
+dd { margin: 0; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Mon usage de l'assistant</h1>
+      <p class="lede" id="lede"></p>
+    </div>
+    <div class="periods" id="periods" role="group" aria-label="Période affichée"></div>
+  </header>
+  <p class="privacy">Cette page est un fichier de votre poste. Elle ne charge rien depuis Internet et n'envoie rien : les chiffres viennent des fiches rangées dans le même dossier.</p>
+  <div id="app"></div>
+</main>
+<script id="report-data" type="application/json">/*__REPORT_DATA__*/</script>
+<script>
+(function () {
+  'use strict';
+  var DATA = JSON.parse(document.getElementById('report-data').textContent);
+  var PERIODS = [['7', '7 jours'], ['30', '30 jours'], ['90', '90 jours'], ['all', 'Tout']];
+  var current = '7';
+  var nf = new Intl.NumberFormat('fr-FR');
+  var nf1 = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
+
+  function el(tag, attrs, children) {
+    var node = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (key) {
+      if (key === 'text') node.textContent = attrs[key];
+      else if (key === 'on') Object.keys(attrs.on).forEach(function (name) { node.addEventListener(name, attrs.on[name]); });
+      else node.setAttribute(key, attrs[key]);
+    });
+    (children || []).forEach(function (child) { if (child) node.appendChild(typeof child === 'string' ? document.createTextNode(child) : child); });
+    return node;
+  }
+  function num(n) { return nf.format(Math.round(n || 0)); }
+  function compact(n) {
+    n = n || 0;
+    if (n >= 1e9) return nf1.format(n / 1e9) + ' Md';
+    if (n >= 1e6) return nf1.format(n / 1e6) + ' M';
+    if (n >= 1e4) return nf1.format(n / 1e3) + ' k';
+    return num(n);
+  }
+  function pct(n) { return nf1.format(n || 0) + ' %'; }
+  function minutes(n) {
+    n = Math.round(n || 0);
+    if (n < 60) return n + ' min';
+    return Math.floor(n / 60) + ' h ' + String(n % 60).padStart(2, '0');
+  }
+  function count(n, one, many) { return num(n) + ' ' + (Math.round(n || 0) === 1 ? one : many); }
+  function day(iso) { return iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) : ''; }
+  function fullDay(iso) { return iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) : ''; }
+
+  function tile(label, value, hint) {
+    return el('div', { class: 'card tile' }, [el('div', { class: 'label', text: label }), el('div', { class: 'value', text: value }), hint ? el('div', { class: 'hint', text: hint }) : null]);
+  }
+  function section(title, lede, children) {
+    return el('section', {}, [el('h2', { text: title }), lede ? el('p', { class: 'lede', text: lede }) : null, el('div', { style: 'height:12px' })].concat(children));
+  }
+  function table(headers, rows) {
+    var head = el('tr', {}, headers.map(function (h) { return el('th', h.n ? { class: 'n', text: h.t } : { text: h.t }); }));
+    var body = rows.map(function (row) {
+      return el('tr', {}, row.map(function (cell, i) {
+        var h = headers[i];
+        var attrs = { text: cell === null || cell === undefined ? '' : String(cell) };
+        if (h.n) attrs.class = 'n'; else if (h.s) attrs.class = 's';
+        return el('td', attrs);
+      }));
+    });
+    return el('div', { class: 'scroll' }, [el('table', {}, [el('thead', {}, [head]), el('tbody', {}, body)])]);
+  }
+  function tableView(headers, rows) {
+    return el('details', {}, [el('summary', { text: 'Voir le tableau' }), table(headers, rows)]);
+  }
+  function niceMax(value) {
+    if (value <= 0) return 1;
+    var pow = Math.pow(10, Math.floor(Math.log10(value)));
+    var steps = [1, 2, 2.5, 5, 10];
+    for (var i = 0; i < steps.length; i++) if (steps[i] * pow >= value) return steps[i] * pow;
+    return 10 * pow;
+  }
+
+  function dayChart(title, days, key, format, tipLines) {
+    var max = niceMax(Math.max.apply(null, days.map(function (d) { return d[key]; }).concat([0])));
+    var chart = el('div', { class: 'chart' });
+    var tip = null;
+    function hide() { if (tip) { tip.remove(); tip = null; } }
+    function show(col, d) {
+      hide();
+      tip = el('div', { class: 'tip' }, tipLines(d).map(function (line) { return el('div', { text: line }); }));
+      chart.appendChild(tip);
+      var box = col.getBoundingClientRect();
+      var host = chart.getBoundingClientRect();
+      var half = tip.offsetWidth / 2;
+      var x = Math.min(Math.max(box.left - host.left + box.width / 2, half), host.width - half);
+      tip.style.left = x + 'px';
+      tip.style.top = Math.max(box.bottom - host.top - (box.height * d[key] / max) - 8, tip.offsetHeight) + 'px';
+    }
+    var cols = el('div', { class: 'cols' }, days.map(function (d) {
+      var bar = el('i', { style: 'height:' + (d[key] > 0 ? Math.max(100 * d[key] / max, 1.5) : 0) + '%' });
+      var col = el('div', { class: 'col', tabindex: '0', role: 'img', 'aria-label': tipLines(d).join(', ') }, [bar]);
+      col.addEventListener('mouseenter', function () { show(col, d); });
+      col.addEventListener('focus', function () { show(col, d); });
+      col.addEventListener('mouseleave', hide);
+      col.addEventListener('blur', hide);
+      return col;
+    }));
+    var middle = format(max / 2) === format(max) || format(max / 2) === '0' ? '' : format(max / 2);
+    chart.appendChild(el('div', { class: 'axis' }, [el('span', { text: format(max) }), el('span', { text: middle }), el('span', { text: '0' })]));
+    chart.appendChild(el('div', { class: 'plot' }, [cols]));
+    var marks = days.length <= 7 ? days : [days[0], days[Math.floor(days.length / 2)], days[days.length - 1]];
+    chart.appendChild(el('div', { class: 'ticks' }, marks.map(function (d) { return el('span', { text: day(d.date) }); })));
+    return el('div', { class: 'card' }, [el('h3', { text: title }), chart, tableView(
+      [{ t: 'Jour' }, { t: title, n: 1 }], days.map(function (d) { return [fullDay(d.date), format(d[key])]; }))]);
+  }
+
+  function barList(title, rows, format, emptyText) {
+    if (!rows.length) return el('div', { class: 'card' }, [el('h3', { text: title }), el('p', { class: 'empty', text: emptyText })]);
+    var max = Math.max.apply(null, rows.map(function (r) { return r.value; }).concat([1]));
+    var grid = el('div', { class: 'bars' });
+    rows.forEach(function (r) {
+      grid.appendChild(el('span', { class: 'name', text: r.name }));
+      grid.appendChild(el('span', { class: 'track', title: r.name + ' : ' + format(r.value) }, [el('span', { class: 'fill', style: 'width:' + (100 * r.value / max) + '%' })]));
+      grid.appendChild(el('span', { class: 'num', text: format(r.value) + (r.extra ? ' · ' + r.extra : '') }));
+    });
+    return el('div', { class: 'card' }, [el('h3', { text: title }), grid]);
+  }
+
+  function render() {
+    var view = DATA.windows[current];
+    var s = view.summary;
+    var t = s.totals;
+    var app = document.getElementById('app');
+    app.textContent = '';
+
+    document.getElementById('lede').textContent = t.sessions
+      ? count(t.sessions, 'session', 'sessions') + ' du ' + fullDay(s.window.since) + ' au ' + fullDay(s.window.until) + ', sur ' + count(t.active_days, 'jour actif', 'jours actifs') + '.'
+      : 'Aucune session relevée sur cette période.';
+
+    app.appendChild(el('section', {}, [el('div', { class: 'grid tiles' }, [
+      tile('Sessions', num(t.sessions), count(t.active_days, 'jour actif', 'jours actifs')),
+      tile('Temps actif', minutes(t.active_min), 'attente : ' + minutes(t.wait_min)),
+      tile('Prompts écrits', num(t.human_prompts), count(t.responses, 'réponse', 'réponses') + " de l'assistant"),
+      tile('Tokens', compact(t.tokens.total_with_subagents), 'sous-agents compris'),
+      tile('Contexte relu du cache', pct(t.cache_share_pct), 'plus haut, moins cher'),
+      tile("Erreurs d'outils", pct(t.tool_error_rate_pct), num(t.tool_errors) + ' sur ' + num(t.tools) + ' appels'),
+      tile('Corrections', num(s.conversation.corrections), pct(s.conversation.corrections_per_100_prompts).replace(' %', '') + ' pour 100 prompts'),
+      tile('Contexte le plus gros', compact(s.context.peak_tokens_max), count(s.context.sessions_with_compaction, 'session compactée', 'sessions compactées'))
+    ])]));
+
+    if (!t.sessions) {
+      app.appendChild(el('section', {}, [el('p', { class: 'empty', text: "Travaillez une session avec l'assistant, puis rouvrez cette page : elle est régénérée à chaque fin de session." })]));
+    } else {
+      app.appendChild(section('Mon rythme', 'Le temps actif compte les moments où quelque chose se produit. Une session laissée ouverte ne compte pas.', [
+        el('div', { class: 'grid two' }, [
+          dayChart('Temps actif par jour (minutes)', s.by_day, 'active_min', num, function (d) { return [fullDay(d.date), minutes(d.active_min) + ' de temps actif', count(d.sessions, 'session', 'sessions') + ', ' + count(d.human_prompts, 'prompt', 'prompts')]; }),
+          dayChart('Tokens par jour', s.by_day, 'tokens_total', compact, function (d) { return [fullDay(d.date), compact(d.tokens_total) + ' tokens', count(d.sessions, 'session', 'sessions')]; })
+        ])
+      ]));
+
+      app.appendChild(section('Où va mon temps', null, [el('div', { class: 'grid two' }, [
+        barList('Temps actif par projet', s.by_project.map(function (p) { return { name: p.label, value: p.active_min, extra: count(p.sessions, 'session', 'sessions') }; }), minutes, 'Aucun projet relevé.'),
+        barList('Tokens par modèle', s.by_model.map(function (m) { return { name: m.model, value: m.total, extra: count(m.responses, 'réponse', 'réponses') }; }), compact, 'Aucun modèle relevé.')
+      ])]));
+
+      app.appendChild(section('Mes outils', "Un outil qui échoue souvent coûte des tours pour rien : c'est un bon candidat pour une règle ou un réglage.", [el('div', { class: 'grid two' }, [
+        el('div', { class: 'card' }, [el('h3', { text: 'Outils les plus appelés' }), s.tools.length ? table(
+          [{ t: 'Outil' }, { t: 'Appels', n: 1 }, { t: 'Erreurs', n: 1 }, { t: "Taux d'erreur", n: 1 }],
+          s.tools.map(function (x) { return [x.name, num(x.calls), num(x.errors), pct(x.error_rate_pct)]; })) : el('p', { class: 'empty', text: 'Aucun outil appelé sur la période.' })]),
+        el('div', { class: 'grid' }, [
+          barList('Connecteurs MCP', s.mcp.map(function (m) { return { name: m.server, value: m.calls, extra: m.errors ? num(m.errors) + ' erreurs' : '' }; }), num, 'Aucun connecteur appelé sur la période.'),
+          barList('Skills lancés', s.skills.launched.map(function (k) { return { name: k.name, value: k.count }; }), num, 'Aucun skill lancé sur la période.')
+        ])
+      ])]));
+
+      var conv = s.conversation;
+      app.appendChild(section('Ma façon de discuter', 'Ces compteurs viennent de motifs de mots simples, en français et en anglais. Ils donnent une tendance, pas un jugement.', [
+        el('div', { class: 'grid tiles' }, [
+          tile('Longueur médiane des prompts', num(conv.prompt_chars_median) + ' car.'),
+          tile('Premier prompt avec un critère', pct(conv.first_prompt_with_criterion_pct), 'un test, un résultat attendu'),
+          tile('Reformulations', num(conv.rephrasings)),
+          tile('Validations', num(conv.validations)),
+          tile('Interruptions', num(t.interrupts)),
+          tile('Refus de permission', num(s.permissions.rejected), num(s.permissions.accepted) + ' accords')
+        ]),
+        view.excerpts.length ? el('div', { class: 'card', style: 'margin-top:14px' }, [el('h3', { text: 'Les corrections qui ont coûté le plus de tours' }), table(
+          [{ t: 'Jour' }, { t: 'Projet' }, { t: 'Début du prompt', s: 1 }, { t: 'Réponses ensuite', n: 1 }],
+          view.excerpts.map(function (e) { return [fullDay(e.date), e.project, e.text, num(e.responses_after)]; }))]) : null,
+        el('p', { class: 'note', text: DATA.settings.prompt_excerpts === 'none' ? "Aucun extrait de prompt n'est gardé (réglage prompt_excerpts)." : 'Les extraits gardés sont courts et restent dans les fiches de ce poste. Le réglage prompt_excerpts permet de ne plus en garder aucun.' })
+      ]));
+
+      var b = s.brain;
+      app.appendChild(section('Mon second cerveau et mon contexte', null, [el('div', { class: 'grid tiles' }, [
+        tile('Sessions qui lisent le cerveau', b.configured ? num(b.sessions_with_read) + ' sur ' + num(t.sessions) : 'sans objet', b.configured ? num(b.reads) + ' lectures' : 'aucun cerveau déclaré'),
+        tile('Écritures dans le cerveau', b.configured ? num(b.writes) : 'sans objet', b.configured ? num(b.captures) + ' captures' : ''),
+        tile('Fins de journée faites', b.configured ? num(b.end_of_day_days) + ' jours' : 'sans objet'),
+        tile('Contexte médian en fin de session', compact(s.context.end_tokens_median) + ' tokens', 'maximum : ' + compact(s.context.end_tokens_max)),
+        tile('Compactions', num(t.compactions)),
+        tile('Commandes lourdes', num(t.heavy_commands), 'sur ' + num(t.shell_commands) + ' commandes')
+      ])]));
+
+      app.appendChild(section('Mes sessions', 'Les plus récentes de la période.', [el('div', { class: 'card' }, [table(
+        [{ t: 'Jour' }, { t: 'Projet' }, { t: 'Actif', n: 1 }, { t: 'Prompts', n: 1 }, { t: 'Réponses', n: 1 }, { t: 'Outils', n: 1 }, { t: 'Erreurs', n: 1 }, { t: 'Tokens', n: 1 }, { t: 'Cache', n: 1 }, { t: 'Contexte', n: 1 }, { t: 'Sujet', s: 1 }],
+        view.sessions.map(function (r) { return [fullDay(r.date), r.project, minutes(r.active_min), num(r.human_prompts), num(r.responses), num(r.tools), num(r.tool_errors), compact(r.tokens_total), pct(r.cache_share_pct), compact(r.context_end), r.subject || '']; }))])]));
+    }
+
+    var m = DATA.machine;
+    if (m) {
+      var tools = Object.keys(m.tools).filter(function (k) { return m.tools[k]; }).map(function (k) { return k + ' ' + m.tools[k]; });
+      var ai = m.ai.claude_code;
+      var others = ['copilot', 'codex', 'cursor', 'gemini'].filter(function (k) { return m.ai[k] && m.ai[k].present; });
+      var pairs = [
+        ['Système', m.system.platform + ' ' + m.system.release + ' (' + m.system.arch + ')'],
+        ['Processeur', (m.system.cpu_model || 'inconnu') + ', ' + m.system.cpu_count + ' cœurs'],
+        ['Mémoire', nf1.format(m.system.memory_total_gb) + ' Go' + (m.system.memory_free_gb === null ? '' : ', dont ' + nf1.format(m.system.memory_free_gb) + ' Go libres au relevé')],
+        ['Outils trouvés', tools.join(', ') || 'aucun'],
+        ["Configuration de l'assistant", num(ai.skills.length) + ' skills, ' + num(ai.agents.length) + ' agents, ' + num(ai.plugins.length) + ' plugins, ' + num(ai.mcp_servers.length) + ' serveurs MCP'],
+        ["Autres outils d'IA configurés", others.join(', ') || 'aucun'],
+        ['Dossiers où tournent les sessions', m.workspaces.map(function (w) { return w.folder + ' (' + w.sessions + ')'; }).join(', ') || 'aucun'],
+        ["Plus grosse empreinte mémoire d'une session", s.memory.peak_footprint_mb_max ? compact(s.memory.peak_footprint_mb_max) + ' Mo' : 'non relevée'],
+        ['Relevé du', fullDay(m.collected_at.slice(0, 10))]
+      ];
+      var dl = el('dl');
+      pairs.forEach(function (p) { dl.appendChild(el('dt', { text: p[0] })); dl.appendChild(el('dd', { text: p[1] })); });
+      app.appendChild(section('Mon poste', null, [el('div', { class: 'card' }, [dl])]));
+    }
+
+    app.appendChild(section('Ce qui est relevé, et comment garder la main', null, [el('div', { class: 'card' }, [
+      el('ul', { class: 'plain' }, [
+        el('li', { text: 'Relevé : durées, nombre de prompts et de réponses, outils et erreurs, tokens, taille du contexte, accès au second cerveau, système et versions des outils.' }),
+        el('li', { text: 'Jamais relevé : vos documents, votre navigateur, vos messageries, le contenu des fichiers lus par l\'assistant.' }),
+        el('li', {}, ['Les fiches sont dans ', el('code', { text: DATA.cards_folder }), ', les réglages dans ', el('code', { text: DATA.settings_file }), '.']),
+        el('li', { text: 'Pour mettre en pause, purger, exporter un résumé ou désinstaller : demandez « télémétrie » à l\'assistant.' }),
+        el('li', { text: DATA.last_review ? 'Dernière revue de la semaine : ' + fullDay(DATA.last_review.slice(0, 10)) + '.' : 'Aucune revue de la semaine pour le moment : demandez « revue de la semaine » à l\'assistant.' })
+      ]),
+      el('p', { class: 'note', text: 'Page générée le ' + fullDay(DATA.generated_at.slice(0, 10)) + ' à ' + DATA.generated_at.slice(11, 16) + ' UTC.' })
+    ])]));
+  }
+
+  var periods = document.getElementById('periods');
+  PERIODS.forEach(function (p) {
+    periods.appendChild(el('button', { type: 'button', 'data-period': p[0], 'aria-pressed': String(p[0] === current), text: p[1], on: { click: function () {
+      current = p[0];
+      Array.prototype.forEach.call(periods.children, function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-period') === current)); });
+      render();
+    } } }));
+  });
+  render();
+})();
+</script>
+</body>
+</html>

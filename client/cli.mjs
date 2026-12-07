@@ -1,0 +1,368 @@
+#!/usr/bin/env node
+// Command line of the plugin, used by its skills and by a person in a terminal. Every command
+// sets the plugin up first, so it works even when no session-start hook has run yet.
+
+import { spawn } from 'node:child_process';
+import { readdirSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { aggregate, sessionRows } from './lib/aggregate.mjs';
+import { listProcesses } from './guard/processes.mjs';
+import { bootstrap, markUninstalled, reactivate } from './lib/bootstrap.mjs';
+import { writeReport } from '../report/render.mjs';
+import { writeExport } from './lib/export.mjs';
+import { isMainModule, readJson, sleepSync, statSafe } from './lib/fsx.mjs';
+import { collectMachineSnapshot, installedSkills, refreshMachineSnapshot } from './lib/machine.mjs';
+import {
+  brainPath, cardsDir, claudeProjectsDir, contractFile, kitDir, machineFile, reportFile, settingsFile, stateDir,
+} from './lib/paths.mjs';
+import { buildReview, readGuardLog } from './lib/review.mjs';
+import { DEFAULT_SETTINGS, loadSettings, saveSettings } from './lib/settings.mjs';
+import { applyRetention, catchUp, daysAgo, loadIndex, localDate, purgeCards, readCards, scrubPromptText, updateIndex } from './lib/store.mjs';
+
+const DAY_MS = 24 * 3600 * 1000;
+const INSTALL_ID = 'telemetry-brain-kit@telemetry-brain-kit';
+const PASSIVE_COMMANDS = new Set(['uninstall', 'help']);
+
+function parseArgs(argv) {
+  const positional = [];
+  const flags = {};
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (!arg.startsWith('--')) positional.push(arg);
+    else if (arg.includes('=')) flags[arg.slice(2, arg.indexOf('='))] = arg.slice(arg.indexOf('=') + 1);
+    else if (i + 1 < argv.length && !argv[i + 1].startsWith('--')) flags[arg.slice(2)] = argv[++i];
+    else flags[arg.slice(2)] = true;
+  }
+  return { positional, flags };
+}
+
+const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const out = text => process.stdout.write(text.endsWith('\n') ? text : text + '\n');
+const json = value => out(JSON.stringify(value, null, 2));
+
+// The watcher is loaded on demand: most commands never need it.
+async function watcher(run) {
+  try {
+    return await run(await import('./watcher/launch.mjs'));
+  } catch {
+    return null;
+  }
+}
+
+// Same work as the detached worker, done inline: a plugin installed in the middle of a
+// session has had no hook yet, and the person expects a first reading right away.
+async function refresh(settings, { budgetMs = 15000 } = {}) {
+  if (!settings.enabled) return { processed: 0, cards: 0, remaining: 0 };
+  const caught = catchUp({ settings, budgetMs });
+  applyRetention(settings);
+  if (settings.prompt_excerpts === 'none') scrubPromptText();
+  await refreshMachineSnapshot({ maxAgeHours: 24 });
+  writeReport();
+  return caught;
+}
+
+const UNREADABLE = () => `Le fichier de réglages est illisible : ${settingsFile()}. Tant qu'il n'est pas réparé, la télémétrie reste en pause et ne garde aucun texte de prompt. Corrigez-le, ou supprimez-le pour revenir aux réglages par défaut.`;
+
+function refuseIfUnreadable() {
+  if (!loadSettings().unreadable) return false;
+  out(UNREADABLE());
+  process.exitCode = 1;
+  return true;
+}
+
+function windowOf(flags, defaultDays) {
+  const days = Math.max(1, Math.min(366, Number(flags.days) || defaultDays));
+  return { days, since: daysAgo(days - 1), until: localDate() };
+}
+
+function openInBrowser(file) {
+  const command = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer.exe' : 'xdg-open';
+  const args = [file];
+  try {
+    spawn(command, args, { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function setDotted(target, dotted, value) {
+  const keys = dotted.split('.');
+  let node = target;
+  for (const key of keys.slice(0, -1)) {
+    if (typeof node[key] !== 'object' || node[key] === null) node[key] = {};
+    node = node[key];
+  }
+  node[keys[keys.length - 1]] = value;
+}
+
+function getDotted(target, dotted) {
+  return dotted.split('.').reduce((node, key) => (node && typeof node === 'object' ? node[key] : undefined), target);
+}
+
+function parseValue(raw) {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return raw;
+  }
+}
+
+async function watcherInfo(settings) {
+  const info = await watcher(m => ({ ...m.watcherStatus(), wanted: m.watcherWanted(settings, process.platform) }));
+  return info || { wanted: false, running: false, pid: null };
+}
+
+const commands = {
+  async status({ flags }) {
+    const { settings, cards } = bootstrap();
+    const caught = await refresh(settings);
+    const index = loadIndex();
+    const all = readCards();
+    const status = {
+      enabled: settings.enabled,
+      cards_folder: cards,
+      report: reportFile(),
+      settings_file: settingsFile(),
+      brain: brainPath(),
+      sessions_with_card: all.length,
+      first_card: all.length ? all[0].time.date : null,
+      last_card: all.length ? all[all.length - 1].time.date : null,
+      sessions_still_to_read: caught.remaining,
+      last_review: index.last_review,
+      prompt_excerpts: settings.prompt_excerpts,
+      retention_days: settings.retention_days,
+      heavy_guard: settings.heavy_guard.enabled,
+      memory_watcher: await watcherInfo(settings),
+    };
+    if (flags.json) return json({ ...status, settings_unreadable: Boolean(settings.unreadable) });
+    if (settings.unreadable) out(UNREADABLE());
+    out([
+      `Télémétrie locale : ${status.enabled ? 'active' : 'en pause'}.`,
+      `Fiches : ${count(status.sessions_with_card, 'session', 'sessions')}${status.first_card ? `, du ${status.first_card} au ${status.last_card}` : ''}.`,
+      `Dossier des fiches : ${status.cards_folder}`,
+      `Page de lecture : ${status.report}`,
+      `Réglages : ${status.settings_file}`,
+      `Extraits de prompts : ${status.prompt_excerpts === 'none' ? 'aucun' : 'courts'}. Conservation : ${status.retention_days ? `${status.retention_days} jours` : 'sans limite'}.`,
+      `Garde des commandes lourdes : ${status.heavy_guard ? 'actif' : 'inactif'}. Veilleur de mémoire : ${status.memory_watcher.wanted ? (status.memory_watcher.running ? 'actif' : 'activé, pas encore lancé') : 'inactif'}.`,
+      `Dernière revue de la semaine : ${status.last_review ? status.last_review.slice(0, 10) : 'aucune'}.`,
+      'Rien ne sort de ce poste.',
+    ].join('\n'));
+  },
+
+  async usage({ flags }) {
+    const { settings } = bootstrap();
+    await refresh(settings);
+    const window = windowOf(flags, 7);
+    const cards = readCards({ since: window.since, until: window.until });
+    json({
+      enabled: settings.enabled,
+      report: reportFile(),
+      summary: aggregate(cards, window),
+      sessions: sessionRows(cards, Number(flags.sessions) || 20),
+      machine: readJson(machineFile(), null),
+    });
+  },
+
+  async report({ flags }) {
+    const { settings } = bootstrap();
+    await refresh(settings);
+    writeReport();
+    json({ report: reportFile(), opened: flags.open ? openInBrowser(reportFile()) : false });
+  },
+
+  async review({ flags }) {
+    const { settings } = bootstrap();
+    if (flags.done) {
+      const when = new Date().toISOString();
+      updateIndex(index => {
+        index.last_review = when;
+      });
+      return json({ last_review: when });
+    }
+    await refresh(settings);
+    const window = windowOf(flags, settings.weekly_review.every_days);
+    const weekCards = readCards({ since: window.since, until: window.until });
+    const monthCards = readCards({ since: daysAgo(29), until: window.until });
+    const index = loadIndex();
+    json({
+      ...buildReview({
+        weekCards,
+        monthCards,
+        installedSkills: installedSkills(),
+        guardRefusals: readGuardLog(join(stateDir(), 'guard-log.jsonl'), Date.now() - window.days * DAY_MS),
+        window,
+      }),
+      summary: aggregate(weekCards, window),
+      last_review: index.last_review,
+      reviews_folder: join(cardsDir(), 'reviews'),
+      review_file: join(cardsDir(), 'reviews', `${localDate()}.md`),
+      settings: { prompt_excerpts: settings.prompt_excerpts, heavy_guard: settings.heavy_guard },
+    });
+  },
+
+  async export({ flags }) {
+    const { settings } = bootstrap();
+    await refresh(settings);
+    const window = windowOf(flags, 30);
+    const written = writeExport(readCards({ since: window.since, until: window.until }), window);
+    json({ json: written.json, markdown: written.markdown, window });
+  },
+
+  async pause() {
+    bootstrap();
+    if (refuseIfUnreadable()) return;
+    saveSettings({ ...loadSettings(), enabled: false });
+    bootstrap();
+    await watcher(m => m.stopWatcher());
+    out("Télémétrie en pause : plus aucune fiche n'est écrite, les gardes mémoire sont arrêtés. Les fiches déjà écrites restent sur le poste. Pour reprendre : « reprends la télémétrie ».");
+  },
+
+  async resume() {
+    bootstrap();
+    if (refuseIfUnreadable()) return;
+    const settings = saveSettings({ ...loadSettings(), enabled: true });
+    bootstrap();
+    await watcher(m => m.ensureWatcher(settings));
+    out('Télémétrie reprise : les prochaines sessions auront leur fiche.');
+  },
+
+  async purge({ flags }) {
+    bootstrap();
+    if (!flags.yes) {
+      const cards = readCards().length;
+      return out(`Rien n'a été supprimé. La purge retirerait ${count(cards, 'fiche', 'fiches')}, avec la page de lecture, les revues et les exports. Relancez avec --yes pour confirmer.`);
+    }
+    const removed = purgeCards();
+    for (const name of ['guard-log.jsonl', 'watcher.log', 'watcher-peaks.json']) rmSync(join(stateDir(), name), { force: true });
+    out(`Purge faite : ${count(removed, 'fiche supprimée', 'fiches supprimées')}, avec la page de lecture, les revues et les exports. Les réglages sont gardés.`);
+  },
+
+  async settings({ positional }) {
+    bootstrap();
+    const [action, key, ...rest] = positional;
+    if (action === 'set' && key) {
+      if (refuseIfUnreadable()) return;
+      if (getDotted(DEFAULT_SETTINGS, key) === undefined) return out(`Réglage inconnu : ${key}. Les réglages existants sont dans ${settingsFile()}`);
+      const next = JSON.parse(JSON.stringify(loadSettings()));
+      setDotted(next, key, parseValue(rest.join(' ')));
+      const saved = saveSettings(next);
+      bootstrap();
+      const result = { file: settingsFile(), [key]: getDotted(saved, key) };
+      if (saved.prompt_excerpts === 'none') {
+        result.cards_cleaned = scrubPromptText();
+        writeReport();
+      }
+      return json(result);
+    }
+    json({ file: settingsFile(), settings: loadSettings() });
+  },
+
+  async uninstall({ flags }) {
+    // The watcher writes its state once more while it exits: wait for it, or that write
+    // would bring back the folder a purge is about to remove.
+    if (await watcher(m => m.stopWatcher())) {
+      for (let i = 0; i < 30 && (await watcher(m => m.watcherStatus().running)); i++) sleepSync(100);
+    }
+    const previousPurge = loadIndex().purged_at;
+    rmSync(contractFile(), { force: true });
+    const lines = ['Le plugin ne se signale plus au second cerveau. Ses hooks ne font plus rien, et le veilleur de mémoire est arrêté.'];
+    if (flags.purge) {
+      const cards = cardsDir();
+      for (const name of ['sessions', 'reviews', 'exports']) rmSync(join(cards, name), { recursive: true, force: true });
+      for (const name of ['index.html', 'machine.json', 'README.md']) rmSync(join(cards, name), { force: true });
+      try {
+        if (!readdirSync(cards).length) rmSync(cards, { recursive: true, force: true });
+      } catch { /* already gone */ }
+      rmSync(stateDir(), { recursive: true, force: true });
+      rmSync(settingsFile(), { force: true });
+      lines.push("Les fiches, la page de lecture, les réglages et l'état interne sont supprimés.");
+    } else lines.push(`Les fiches restent dans ${cardsDir()}. Pour les supprimer aussi : relancez avec --purge.`);
+    markUninstalled(flags.purge ? new Date().toISOString() : previousPurge);
+    lines.push(`Il reste à retirer le plugin lui-même : /plugin uninstall ${INSTALL_ID}`);
+    lines.push('Tant que ce n\'est pas fait, rien n\'est relevé. Demander « mon usage » ou « télémétrie » réactive le relevé.');
+    out(lines.join('\n'));
+  },
+
+  async 'catch-up'() {
+    const { settings } = bootstrap();
+    json(await refresh(settings, { budgetMs: 60000 }));
+  },
+
+  async machine({ flags }) {
+    bootstrap();
+    json(flags.fresh ? await collectMachineSnapshot() : await refreshMachineSnapshot({ maxAgeHours: 24 }));
+  },
+
+  async watcher({ positional }) {
+    const { settings } = bootstrap();
+    const action = positional[0] || 'status';
+    if (action === 'stop') return json({ stopped: Boolean(await watcher(m => m.stopWatcher())) });
+    if (action === 'start') await watcher(m => m.ensureWatcher(settings));
+    json(await watcherInfo(settings));
+  },
+
+  async doctor({ flags }) {
+    const checks = [];
+    const check = (name, ok, detail) => checks.push({ name, ok: Boolean(ok), detail });
+    const major = Number(process.versions.node.split('.')[0]);
+    check('node', major >= 20, `Node ${process.versions.node} (20 ou plus attendu)`);
+    let settings = null;
+    try {
+      ({ settings } = bootstrap());
+      check('dossiers', true, kitDir());
+    } catch (error) {
+      check('dossiers', false, `écriture impossible dans ${kitDir()} : ${error.code || error.message}`);
+    }
+    check('réglages', settings && !settings.unreadable, settings && settings.unreadable ? `illisibles, à réparer : ${settingsFile()}` : settingsFile());
+    const contract = readJson(contractFile(), null);
+    check('contrat', contract && contract.version === 1 && typeof contract.cards_path === 'string', contractFile());
+    const projects = statSafe(claudeProjectsDir());
+    check('journaux de session', Boolean(projects), projects ? claudeProjectsDir() : `${claudeProjectsDir()} est absent : aucune session n'a encore tourné sur ce poste`);
+    if (settings) {
+      const caught = await refresh(settings, { budgetMs: 30000 });
+      check('fiches', true, `${count(readCards().length, 'fiche', 'fiches')}, sessions encore à lire : ${caught.remaining}`);
+      check('page de lecture', Boolean(statSafe(reportFile())), reportFile());
+      const processes = listProcesses();
+      check('liste des processus', processes.size > 0, processes.size ? `${processes.size} processus lus` : 'lecture impossible : le garde des commandes lourdes laisse tout passer');
+      const watcher = await watcherInfo(settings);
+      check('veilleur de mémoire', true, watcher.wanted ? (watcher.running ? 'actif' : 'activé, se lance au début de la prochaine session') : 'inactif sur ce système (réglage memory_watcher.enabled)');
+    }
+    if (flags.json) return json({ platform: process.platform, checks });
+    out(checks.map(c => `${c.ok ? 'OK     ' : 'À VOIR '} ${c.name} : ${c.detail}`).join('\n'));
+    if (checks.some(c => !c.ok)) process.exitCode = 1;
+  },
+
+  async help() {
+    out([
+      'telemetry-brain-kit, télémétrie locale. Rien ne sort du poste.',
+      '',
+      'Commandes : status, usage [--days N], report [--open], review [--done], export [--days N],',
+      '            pause, resume, purge [--yes], settings [set <clé> <valeur>], uninstall [--purge],',
+      '            catch-up, machine, watcher [status|start|stop], doctor',
+    ].join('\n'));
+  },
+};
+
+export async function main(argv = process.argv.slice(2)) {
+  const { positional, flags } = parseArgs(argv);
+  const name = positional[0] || 'help';
+  const command = commands[name] || commands.help;
+  if (!PASSIVE_COMMANDS.has(name) && commands[name]) {
+    const purgedAt = reactivate();
+    if (purgedAt) {
+      bootstrap();
+      updateIndex(index => {
+        index.purged_at = index.purged_at && index.purged_at > purgedAt ? index.purged_at : purgedAt;
+      });
+    }
+  }
+  await command({ positional: positional.slice(1), flags });
+}
+
+if (isMainModule(import.meta.url)) {
+  main().catch(error => {
+    process.stderr.write(`telemetry-brain-kit : ${error && error.message ? error.message : error}\n`);
+    process.exitCode = 1;
+  });
+}

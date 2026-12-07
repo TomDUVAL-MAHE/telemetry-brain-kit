@@ -1,0 +1,15 @@
+{
+  "name": "telemetry-brain-kit",
+  "description": "Télémétrie locale et personnelle pour Claude Code. Rien ne sort du poste.",
+  "owner": {
+    "name": "Tom Duval-Mahé"
+  },
+  "plugins": [
+    {
+      "name": "telemetry-brain-kit",
+      "source": "./",
+      "description": "Une fiche par session, une page de lecture locale, une revue de la semaine et un garde mémoire. Aucun envoi.",
+      "category": "productivity"
+    }
+  ]
+}
