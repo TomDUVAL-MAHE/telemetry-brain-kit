@@ -15,6 +15,7 @@ const SECRET = 'carotte-bleue-4821';
 let sandbox;
 beforeEach(() => {
   sandbox = makeSandbox();
+  sandbox.consent();
 });
 afterEach(() => sandbox.cleanup());
 
@@ -23,6 +24,9 @@ function cli(...args) {
   assert.equal(result.status, 0, result.stderr || result.stdout);
   return result.stdout;
 }
+
+// Excerpts are off by default: the tests that read them turn them on, as a person would.
+const keepExcerpts = () => cli('settings', 'set', 'prompt_excerpts', 'short');
 
 function hook(input) {
   const result = spawnSync(process.execPath, [HOOK], { env: sandbox.childEnv, input: JSON.stringify(input), encoding: 'utf8', timeout: 30000 });
@@ -43,7 +47,7 @@ function writeSession(id, { cwd = '/home/sam/work/shop-api', prompt = 'Add an ex
     ],
   });
   b.wait(2).toolResult(`${id}-t`).toolResult(`${id}-m`).toolResult(`${id}-s`);
-  b.wait(20).human(`Non, ce n'est pas ça : le mot de passe est ${SECRET}`).wait(10).response();
+  b.wait(20).human(`Non, ce n'est pas ça : je voulais la variante ${SECRET}`).wait(10).response();
   return b.writeTo(sandbox.projectsDir);
 }
 
@@ -75,6 +79,7 @@ test('usage gives the same aggregate the page uses', () => {
 });
 
 test('the weekly review returns evidence, and marking it done records the date', () => {
+  keepExcerpts();
   for (let i = 0; i < 4; i++) writeSession(`session-cli-01${i}`, { prompt: 'Lance les tests du module de facturation et corrige ce qui casse', hoursAgo: 3 + i });
   const review = JSON.parse(cli('review'));
   const kinds = review.findings.map(f => f.kind);
@@ -106,6 +111,7 @@ test('the export holds no prompt text, no path, no project name and no session i
 });
 
 test('turning excerpts off also cleans the cards and the page already written', () => {
+  keepExcerpts();
   writeSession('session-cli-0006');
   cli('status');
   const cardFile = join(sandbox.kitDir, 'telemetry', 'sessions', 'session-cli-0006.json');
@@ -120,6 +126,24 @@ test('turning excerpts off also cleans the cards and the page already written', 
   assert.ok(!readFileSync(cardFile, 'utf8').includes('export button'));
   assert.ok(!readFileSync(page, 'utf8').includes(SECRET));
   assert.match(cli('settings', 'set', 'no_such_key', '1'), /Réglage inconnu/);
+});
+
+test('a key typed in a correction never reaches the card or the page in clear', () => {
+  const key = `sk-ant-api03-${'Zz9'.repeat(14)}`;
+  keepExcerpts();
+  const b = new TranscriptBuilder({ sessionId: 'session-cli-0041', start: recently() });
+  b.human('Branche le module de paiement').wait(20).response();
+  b.wait(20).human(`Non, ce n'est pas ça : la clé est ${key}, écris DB_PASSWORD=hunter2 pour sam@exemple.fr`).wait(10).response();
+  b.writeTo(sandbox.projectsDir);
+  cli('status');
+
+  const card = readFileSync(join(sandbox.kitDir, 'telemetry', 'sessions', 'session-cli-0041.json'), 'utf8');
+  const page = readFileSync(join(sandbox.kitDir, 'telemetry', 'index.html'), 'utf8');
+  for (const leaked of [key, 'hunter2', 'sam@exemple.fr']) {
+    assert.ok(!card.includes(leaked), leaked);
+    assert.ok(!page.includes(leaked), leaked);
+  }
+  assert.match(JSON.parse(card).conversation.excerpts[0].text, /la clé est \[secret\], écris DB_PASSWORD=\[secret\] pour \[email\]/);
 });
 
 test('what is said during a pause stays unrecorded, even when the session goes on after it', () => {
@@ -241,7 +265,11 @@ test('after an uninstall the hooks rebuild nothing, until the person asks for th
   assert.equal(hook({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'npx jest' }, cwd: sandbox.root }), '');
   assert.deepEqual(left(), ['telemetry-uninstalled.json']);
 
+  assert.match(cli('consent', '--status'), /pas encore donné/);
+  assert.deepEqual(left(), ['telemetry-uninstalled.json']);
   assert.match(cli('status'), /Fiches : 0 session/);
+  assert.equal(readJson(join(sandbox.kitDir, 'telemetry.json')).enabled, false);
+  cli('consent', '--yes');
   assert.equal(readJson(join(sandbox.kitDir, 'telemetry.json')).enabled, true);
   assert.equal(existsSync(join(sandbox.kitDir, 'telemetry-uninstalled.json')), false);
   assert.equal(existsSync(join(sandbox.kitDir, 'telemetry', 'sessions', 'session-cli-0010.json')), false);

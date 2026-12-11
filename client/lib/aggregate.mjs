@@ -1,6 +1,8 @@
 // One reading of a set of cards, shared by the page, the skills and the export, so that two
 // readers can never show two different numbers.
 
+import { COST_NOTE, UNSPLIT_SUBAGENTS, cardCost, costValue } from './prices.mjs';
+
 const pct = (part, whole) => (whole > 0 ? Math.round((1000 * part) / whole) / 10 : 0);
 
 function median(values) {
@@ -29,7 +31,19 @@ function ranked(map, key, limit) {
     .slice(0, limit);
 }
 
-export function aggregate(cards, { since, until } = {}) {
+function addCost(target, known, unpriced) {
+  target.cost_known_usd = (target.cost_known_usd || 0) + known;
+  target.cost_unpriced_tokens = (target.cost_unpriced_tokens || 0) + unpriced;
+}
+
+// The running sum becomes `cost_usd`: null when nothing had a price, and
+// `cost_unpriced_tokens` above 0 says the figure leaves some tokens out.
+function settleCost(target) {
+  const { cost_known_usd: known = 0, ...rest } = target;
+  return { ...rest, cost_usd: costValue(known, rest.cost_unpriced_tokens || 0), cost_unpriced_tokens: rest.cost_unpriced_tokens || 0 };
+}
+
+export function aggregate(cards, { since, until, prices = null } = {}) {
   const dates = cards.map(c => c.time.date).sort();
   const from = since || dates[0] || null;
   const to = until || dates[dates.length - 1] || null;
@@ -58,9 +72,13 @@ export function aggregate(cards, { since, until } = {}) {
   let sessionsWithCompaction = 0;
   let memoryPeak = null;
   let excerptsKept = true;
+  const cost = { cost_known_usd: 0, cost_unpriced_tokens: 0 };
+  const unpricedModels = new Set();
 
   for (const card of cards) {
     const t = card.time;
+    const spent = cardCost(card, prices);
+    addCost(cost, spent.known_usd, spent.unpriced_tokens);
     totals.active_min += t.active_min;
     totals.wait_min += t.wait_min;
     totals.dormant_min += t.dormant_min;
@@ -84,6 +102,7 @@ export function aggregate(cards, { since, until } = {}) {
     day.tokens_total += card.tokens.total_with_subagents;
     day.tool_errors += card.tools.errors;
     day.corrections += card.conversation.corrections;
+    addCost(day, spent.known_usd, spent.unpriced_tokens);
 
     const label = card.project.label || 'unknown';
     const project = (byProject[label] ||= { sessions: 0, active_min: 0, human_prompts: 0, total: 0 });
@@ -91,11 +110,18 @@ export function aggregate(cards, { since, until } = {}) {
     project.active_min += t.active_min;
     project.human_prompts += card.prompts.human;
     project.total += card.tokens.total_with_subagents;
+    addCost(project, spent.known_usd, spent.unpriced_tokens);
 
-    for (const [model, usage] of Object.entries(card.tokens.by_model)) {
+    const sub = card.subagents.tokens || {};
+    const subagentModels = sub.by_model || (sub.total ? { [UNSPLIT_SUBAGENTS]: sub } : {});
+    for (const [model, usage] of [...Object.entries(card.tokens.by_model), ...Object.entries(subagentModels)]) {
       const m = (byModel[model] ||= { input: 0, output: 0, cache_read: 0, cache_creation: 0, responses: 0, total: 0 });
       for (const key of ['input', 'output', 'cache_read', 'cache_creation', 'responses']) m[key] += usage[key] || 0;
       m.total = m.input + m.output + m.cache_read + m.cache_creation;
+    }
+    for (const [model, part] of Object.entries(spent.by_model)) {
+      addCost((byModel[model] ||= { input: 0, output: 0, cache_read: 0, cache_creation: 0, responses: 0, total: 0 }), part.known_usd, part.unpriced_tokens);
+      if (part.unpriced_tokens) unpricedModels.add(model);
     }
     for (const [name, counts] of Object.entries(card.tools.by_name)) {
       const tool = (tools[name] ||= { calls: 0, errors: 0 });
@@ -148,13 +174,22 @@ export function aggregate(cards, { since, until } = {}) {
     window: { since: from, until: to, days: days.length },
     totals: {
       ...totals,
+      ...settleCost(cost),
       active_days: Object.keys(byDay).length,
       tool_error_rate_pct: pct(totals.tool_errors, totals.tools),
       cache_share_pct: pct(totals.tokens.cache_read, promptSide),
     },
-    by_day: days.map(date => ({ date, ...(byDay[date] || { sessions: 0, active_min: 0, human_prompts: 0, tokens_total: 0, tool_errors: 0, corrections: 0 }) })),
-    by_project: ranked(byProject, 'label', 12),
-    by_model: ranked(byModel, 'model', 12),
+    by_day: days.map(date => settleCost({ date, ...(byDay[date] || { sessions: 0, active_min: 0, human_prompts: 0, tokens_total: 0, tool_errors: 0, corrections: 0 }) })),
+    by_project: ranked(byProject, 'label', 12).map(settleCost),
+    by_model: ranked(byModel, 'model', 12).map(settleCost),
+    cost: {
+      note: COST_NOTE,
+      checked_at: (prices && prices.checked_at) || null,
+      source: (prices && prices.source) || null,
+      prices_file: (prices && prices.file) || null,
+      prices_override: (prices && prices.override) || null,
+      unpriced_models: [...unpricedModels].sort(),
+    },
     tools: ranked(tools, 'name', 15).map(t => ({ ...t, error_rate_pct: pct(t.errors, t.calls) })),
     mcp: ranked(mcp, 'server', 15),
     skills: { launched: ranked(skills, 'name', 30), slash_commands: ranked(slash, 'name', 15) },
@@ -180,7 +215,12 @@ export function aggregate(cards, { since, until } = {}) {
   };
 }
 
-export function sessionRows(cards, limit = 60) {
+function sessionCost(card, prices) {
+  const spent = cardCost(card, prices);
+  return { cost_usd: costValue(spent.known_usd, spent.unpriced_tokens), cost_unpriced_tokens: spent.unpriced_tokens };
+}
+
+export function sessionRows(cards, limit = 60, prices = null) {
   return [...cards]
     .sort((a, b) => String(b.time.start).localeCompare(String(a.time.start)))
     .slice(0, limit)
@@ -197,6 +237,7 @@ export function sessionRows(cards, limit = 60) {
       tools: card.tools.total,
       tool_errors: card.tools.errors,
       tokens_total: card.tokens.total_with_subagents,
+      ...sessionCost(card, prices),
       cache_share_pct: card.tokens.cache_share_pct,
       context_end: card.context.end_tokens,
       compactions: card.context.compactions,

@@ -5,8 +5,8 @@ import { afterEach, beforeEach, test } from 'node:test';
 import { bootstrap } from '../client/lib/bootstrap.mjs';
 import { readJson, sleepSync, writeJson } from '../client/lib/fsx.mjs';
 import { brainConfigFile, cardsDir, contractFile, settingsFile, tildify } from '../client/lib/paths.mjs';
-import { loadSettings, saveSettings } from '../client/lib/settings.mjs';
-import { applyRetention, catchUp, loadIndex, purgeCards, readCards } from '../client/lib/store.mjs';
+import { loadSettings, normalizeSettings, saveSettings } from '../client/lib/settings.mjs';
+import { applyRetention, catchUp, loadIndex, purgeCards, readCards, redactStoredText } from '../client/lib/store.mjs';
 import { makeSandbox } from './helpers/sandbox.mjs';
 import { TranscriptBuilder } from './helpers/transcript.mjs';
 
@@ -14,6 +14,7 @@ let sandbox;
 beforeEach(() => {
   sandbox = makeSandbox();
   sandbox.use();
+  sandbox.consent();
 });
 afterEach(() => sandbox.cleanup());
 
@@ -178,7 +179,7 @@ test('a purge is not undone by the next catch-up, and new work still gets a card
 });
 
 test('a session that goes on after a purge keeps only what happened since', () => {
-  const { settings } = bootstrap();
+  const settings = { ...bootstrap().settings, prompt_excerpts: 'short' };
   const b = new TranscriptBuilder({ sessionId: 'session-across-purge', start: new Date(Date.now() - 600 * 1000).toISOString() });
   b.human('Before the purge: the secret word is carotte-bleue').wait(30).response();
   const file = b.writeTo(sandbox.projectsDir);
@@ -225,6 +226,31 @@ test('retention removes cards older than the chosen number of days, zero keeps e
   assert.equal(applyRetention(saveSettings({ retention_days: 0 }), { now }), 0);
   assert.equal(applyRetention(saveSettings({ retention_days: 90 }), { now }), 1);
   assert.deepEqual(readCards().map(c => c.session_id), ['session-recent']);
+});
+
+test('prompt excerpts are off unless short ones are asked for by name', () => {
+  assert.equal(normalizeSettings({}).prompt_excerpts, 'none');
+  assert.equal(normalizeSettings({ prompt_excerpts: 'short' }).prompt_excerpts, 'short');
+  assert.equal(normalizeSettings({ prompt_excerpts: 'long' }).prompt_excerpts, 'none');
+  assert.equal(bootstrap().settings.prompt_excerpts, 'none');
+  assert.equal(readJson(settingsFile()).prompt_excerpts, 'none');
+});
+
+test('cards written before masking existed are masked in place, and only once', () => {
+  bootstrap();
+  session({ sessionId: 'session-old-mask-1', start: new Date(Date.now() - 3600 * 1000).toISOString() }).writeTo(sandbox.projectsDir);
+  catchUp({ settings: loadSettings(), projectsDir: sandbox.projectsDir });
+  const file = join(cardsDir(), 'sessions', 'session-old-mask-1.json');
+  const card = readJson(file);
+  card.conversation.subject = 'token=abc123 pour /Users/sam/x';
+  card.conversation.excerpts = [{ kind: 'correction', text: 'Non, la clé est ghp_' + 'q7W'.repeat(12), responses_after: 1, active_min_after: 0 }];
+  writeJson(file, card);
+
+  assert.equal(redactStoredText(), 1);
+  const masked = readJson(file);
+  assert.equal(masked.conversation.subject, 'token=[secret] pour ~/x');
+  assert.equal(masked.conversation.excerpts[0].text, 'Non, la clé est [secret]');
+  assert.equal(redactStoredText(), 0);
 });
 
 test('a settings file that cannot be read is left untouched and read as paused, without prompt text', () => {

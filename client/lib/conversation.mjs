@@ -1,29 +1,49 @@
 // Patterns are matched on lowercased text with accents removed, because `\b` only knows
 // ASCII letters: "demandé" or "ça" would otherwise never sit on a word boundary.
-const CORRECTION_PATTERNS = [
-  /^(non|nan|nope|no)\b(?!-\w)(?! ?(problem|worries|souci))/,
-  /^pas du tout\b/,
-  /\bpas (ca|cela)\b/,
-  /\b(ce n'est|c'est|c est) pas (ca|ce que|bon|correct|juste)\b/,
-  /\b(tu as|t'as|vous avez) mal (compris|lu|fait)\b/,
-  /\bmal compris\b/,
-  /\bje (t'ai|vous ai|t ai|te l'ai|vous l'ai|t'avais|vous avais|te l'avais) (deja )?(dit|demande|precise)\b/,
-  /\b(tu t'es|vous vous etes) trompe/,
-  /\bje n'ai (pas|jamais) demande\b/,
-  /\btoujours pas\b/,
-  /\bencore (faux|casse|rate|la meme erreur|le meme probleme)\b/,
-  /\b(marche|fonctionne|compile) (pas|plus)\b/,
-  /\bc'est faux\b/,
-  /\b(annule|defais) (ca|ce|ta|tes|la|le|les)\b/,
-  /\breviens? en arriere\b/,
-  /\bthat'?s (not|wrong|incorrect)\b/,
-  /\bnot what i (asked|meant|wanted|said)\b/,
-  /\byou (misunderstood|misread|forgot|broke|ignored)\b/,
-  /\bi (said|told you|already (said|told|asked))\b/,
-  /\bstill (not|broken|failing|wrong|doesn'?t|does not)\b/,
-  /\b(doesn'?t|does not|didn'?t|did not) work\b/,
-  /\b(revert|undo) (that|this|it|your)\b/,
+// Each correction falls in the first family, in this order, whose wording it matches. The
+// names are part of the instincts file (docs/instincts-schema.md): never rename one.
+const CORRECTION_FAMILIES = [
+  ['already_said', [
+    /\bje (t'ai|vous ai|t ai|te l'ai|vous l'ai|t'avais|vous avais|te l'avais) (deja )?(dit|demande|precise)\b/,
+    /\bi (said|told you|already (said|told|asked))\b/,
+    /\byou (forgot|ignored)\b/,
+  ]],
+  ['misunderstood', [
+    /\b(tu as|t'as|vous avez) mal (compris|lu|fait)\b/,
+    /\bmal compris\b/,
+    /\b(tu t'es|vous vous etes) trompe/,
+    /\byou (misunderstood|misread)\b/,
+  ]],
+  ['not_what_i_asked', [
+    /\b(ce n'est|c'est|c est) pas (ca|ce que|bon|correct|juste)\b/,
+    /\bje n'ai (pas|jamais) demande\b/,
+    /\bnot what i (asked|meant|wanted|said)\b/,
+  ]],
+  ['still_failing', [
+    /\btoujours pas\b/,
+    /\bencore (faux|casse|rate|la meme erreur|le meme probleme)\b/,
+    /\b(marche|fonctionne|compile) (pas|plus)\b/,
+    /\bstill (not|broken|failing|wrong|doesn'?t|does not)\b/,
+    /\b(doesn'?t|does not|didn'?t|did not) work\b/,
+    /\byou broke\b/,
+  ]],
+  ['undo', [
+    /\b(annule|defais) (ca|ce|ta|tes|la|le|les)\b/,
+    /\breviens? en arriere\b/,
+    /\b(revert|undo) (that|this|it|your)\b/,
+  ]],
+  ['wrong', [
+    /\bc'est faux\b/,
+    /\bthat'?s (not|wrong|incorrect)\b/,
+  ]],
+  ['flat_no', [
+    /^(non|nan|nope|no)\b(?!-\w)(?! ?(problem|worries|souci))/,
+    /^pas du tout\b/,
+    /\bpas (ca|cela)\b/,
+  ]],
 ];
+
+export const CORRECTION_FAMILY_NAMES = CORRECTION_FAMILIES.map(([name]) => name);
 
 const VALIDATION_PATTERNS = [
   /\b(merci|parfait|nickel|impeccable|genial|excellent|bravo)\b/,
@@ -66,6 +86,11 @@ function significantWords(text) {
   return new Set(normalize(text).split(/[^\p{L}\p{N}]+/u).filter(word => word.length >= 4));
 }
 
+// Whether `similarity()` can judge a text at all: shorter ones always score 0.
+export function isComparable(text) {
+  return significantWords(text).size >= MIN_SIGNIFICANT_WORDS;
+}
+
 export function similarity(a, b) {
   const wa = significantWords(a);
   const wb = significantWords(b);
@@ -75,13 +100,19 @@ export function similarity(a, b) {
   return shared / (wa.size + wb.size - shared);
 }
 
+function correctionFamily(normalized) {
+  const found = CORRECTION_FAMILIES.find(([, patterns]) => matchesAny(patterns, normalized));
+  return found ? found[0] : null;
+}
+
 export function classifyPrompt(text, previousText = null) {
   const t = normalize(text);
-  const correction = matchesAny(CORRECTION_PATTERNS, t);
+  const family = correctionFamily(t);
+  const correction = family !== null;
   const rephrasing = matchesAny(REPHRASE_PATTERNS, t)
     || (previousText !== null && similarity(text, previousText) >= REPHRASE_SIMILARITY);
   const validation = !correction && matchesAny(VALIDATION_PATTERNS, t);
-  return { correction, rephrasing, validation };
+  return { correction, rephrasing, validation, family };
 }
 
 export function hasVerificationCriterion(text) {

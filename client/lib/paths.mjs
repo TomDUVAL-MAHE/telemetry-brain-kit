@@ -26,6 +26,11 @@ export function settingsFile() {
   return join(kitDir(), 'telemetry-settings.json');
 }
 
+// The person's own prices, read before the ones shipped with the plugin.
+export function pricesFile() {
+  return join(kitDir(), 'telemetry-prices.json');
+}
+
 // Left behind by a clean uninstall: while it exists, hooks do nothing, so a plugin that is
 // still installed cannot quietly rebuild what the person asked to remove.
 export function uninstalledFile() {
@@ -34,6 +39,15 @@ export function uninstalledFile() {
 
 export function stateDir() {
   return join(kitDir(), 'telemetry-state');
+}
+
+export function consentFile() {
+  return join(stateDir(), 'consent.json');
+}
+
+// One-time changes already made to an install from an older version.
+export function migrationsFile() {
+  return join(stateDir(), 'migrations.json');
 }
 
 export function claudeConfigDir() {
@@ -78,6 +92,11 @@ export function sessionCardsDir(base = cardsDir()) {
 
 export function reportFile(base = cardsDir()) {
   return join(base, 'index.html');
+}
+
+// Recurring corrections, schema in docs/instincts-schema.md.
+export function instinctsFile(base = cardsDir()) {
+  return join(base, 'instincts.json');
 }
 
 export function machineFile(base = cardsDir()) {

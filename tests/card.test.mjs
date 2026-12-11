@@ -56,7 +56,7 @@ test('tells human prompts from harness text, automated turns and interrupts', ()
   b.wait(5).slashCommand('clear');
   b.wait(5).human('old terminal build without origin fields', { tagged: false });
   b.wait(5).headless('headless prompt sent by a script');
-  const card = cardFrom(b);
+  const card = cardFrom(b, { promptExcerpts: 'short' });
 
   assert.equal(card.prompts.human, 2);
   assert.equal(card.prompts.automated, 2);
@@ -99,7 +99,7 @@ test('reads corrections, rephrasings and validations in French and English', () 
   b.wait(5).human('Parfait, merci');
   b.wait(5).human("That's not what I asked, revert that");
   b.wait(5).human('ça marche pas');
-  const card = cardFrom(b);
+  const card = cardFrom(b, { promptExcerpts: 'short' });
 
   assert.equal(card.conversation.corrections, 3);
   assert.equal(card.conversation.rephrasings, 1);
@@ -107,6 +107,34 @@ test('reads corrections, rephrasings and validations in French and English', () 
   assert.deepEqual(card.conversation.excerpts.map(e => e.kind), ['rephrasing', 'correction', 'correction', 'correction']);
   assert.equal(card.conversation.excerpts[1].responses_after, 2);
   assert.ok(card.conversation.excerpts.every(e => e.text.length <= 120));
+});
+
+test('masks secrets in the subject and the excerpts before cutting them short', () => {
+  const key = `sk-ant-api03-${'a1B2'.repeat(10)}`;
+  const b = new TranscriptBuilder();
+  b.human(`Mets la clé ${key} dans le .env de sam@exemple.fr`);
+  b.wait(5).response();
+  b.wait(5).human(`Non, pas ça. ${'x'.repeat(96)} ${key} et le reste`);
+  b.wait(5).response();
+  const card = cardFrom(b, { promptExcerpts: 'short' });
+
+  assert.equal(card.conversation.subject, 'Mets la clé [secret] dans le .env de [email]');
+  assert.equal(card.conversation.excerpts.length, 1);
+  assert.ok(card.conversation.excerpts[0].text.includes('[secret]'));
+  assert.ok(!JSON.stringify(card).includes('sk-ant'));
+  assert.ok(!JSON.stringify(card).includes('sam@'));
+});
+
+test('keeps no prompt text by default', () => {
+  const b = new TranscriptBuilder();
+  b.human('Non, pas ça : le secret est carotte-bleue');
+  b.wait(5).response();
+  const card = cardFrom(b);
+
+  assert.equal(card.conversation.subject, null);
+  assert.deepEqual(card.conversation.excerpts, []);
+  assert.equal(card.conversation.excerpts_kept, false);
+  assert.ok(!JSON.stringify(card).includes('carotte'));
 });
 
 test('keeps no prompt text at all when excerpts are turned off', () => {
@@ -284,7 +312,7 @@ test('reads the context size from the last pass and counts the helper model apar
   assert.equal(card.context.end_tokens, 230);
   assert.equal(card.context.peak_tokens, 230);
   assert.equal(card.tokens.by_model['claude-test-1'].output, 40);
-  assert.deepEqual(card.tokens.by_model['claude-helper-1'], { input: 5, output: 6, cache_read: 7, cache_creation: 0, responses: 0 });
+  assert.deepEqual(card.tokens.by_model['claude-helper-1'], { input: 5, output: 6, cache_read: 7, cache_creation: 0, cache_creation_1h: 0, responses: 0 });
   assert.equal(card.tokens.total, 470 + 18);
 });
 

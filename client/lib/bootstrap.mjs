@@ -2,6 +2,8 @@ import { copyFileSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { readJson, statSafe, writeJson, writeText } from './fsx.mjs';
 import { cardsDir, contractFile, kitDir, sessionCardsDir, stateDir, uninstalledFile } from './paths.mjs';
+import { hasConsent } from './consent.mjs';
+import { migrate } from './migrate.mjs';
 import { ensureSettingsFile } from './settings.mjs';
 import { syncPauseState } from './store.mjs';
 
@@ -12,6 +14,7 @@ const CARDS_README = `# Télémétrie locale
 Ce dossier est écrit par le plugin telemetry-brain-kit. Il ne quitte jamais ce poste.
 
 - \`sessions/\` : une fiche par session de travail avec l'assistant (durées, prompts, outils, tokens).
+- \`instincts.json\` : les corrections qui reviennent d'une session à l'autre, que la revue de la semaine peut transformer en règles avec votre accord.
 - \`index.html\` : la page de lecture, à ouvrir dans un navigateur. Elle ne charge rien depuis Internet.
 - \`machine.json\` : le relevé du poste (système, outils, mémoire).
 - \`reviews/\` : les revues de la semaine.
@@ -63,7 +66,11 @@ export function reactivate() {
 export function bootstrap() {
   mkdirSync(kitDir(), { recursive: true });
   mkdirSync(stateDir(), { recursive: true });
+  migrate();
   const settings = ensureSettingsFile();
+  // A settings file created just now is already in the new shape: marking it keeps a later
+  // choice of short excerpts from being undone.
+  migrate();
   syncPauseState(settings);
   const cards = cardsDir();
   mkdirSync(sessionCardsDir(cards), { recursive: true });
@@ -74,7 +81,7 @@ export function bootstrap() {
   if (previous && typeof previous.cards_path === 'string' && previous.cards_path !== cards) {
     migrated = copyMissingCards(previous.cards_path, cards);
   }
-  const contract = { version: CONTRACT_VERSION, enabled: settings.enabled, cards_path: cards };
+  const contract = { version: CONTRACT_VERSION, enabled: settings.enabled && hasConsent(), cards_path: cards };
   if (!previous || previous.version !== contract.version || previous.enabled !== contract.enabled || previous.cards_path !== contract.cards_path) {
     writeJson(contractFile(), contract);
   }

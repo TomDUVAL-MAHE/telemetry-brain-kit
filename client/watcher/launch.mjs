@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { listProcesses as defaultListProcesses } from '../guard/processes.mjs';
 import { readJson } from '../lib/fsx.mjs';
 import { HOME_OVERRIDE_ENV, stateDir as defaultStateDir } from '../lib/paths.mjs';
-import { loadSettings } from '../lib/settings.mjs';
+import { hookActive, loadSettings } from '../lib/settings.mjs';
 import { STATE_FILE } from './core.mjs';
 import { isAlive, LOCK_FILE, lockHolder } from './daemon.mjs';
 
@@ -12,7 +12,7 @@ export const PROVEN_PLATFORMS = ['darwin'];
 const DAEMON = join(dirname(fileURLToPath(import.meta.url)), 'daemon.mjs');
 
 export function watcherWanted(settings, platform = process.platform) {
-  if (!settings || !settings.enabled) return false;
+  if (!settings || !settings.enabled || !hookActive(settings, 'memory-watcher')) return false;
   const mode = settings.memory_watcher ? settings.memory_watcher.enabled : 'auto';
   return mode === true || (mode === 'auto' && PROVEN_PLATFORMS.includes(platform));
 }

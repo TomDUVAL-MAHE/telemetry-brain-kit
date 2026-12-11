@@ -2,6 +2,7 @@
 // Pure and deterministic: no file access, no model call, no clock unless one is passed in.
 
 import { classifyPrompt, excerpt, hasVerificationCriterion } from './conversation.mjs';
+import { redact } from './redact.mjs';
 
 export const CARD_SCHEMA = 1;
 export const GENERATOR = 'telemetry-brain-kit';
@@ -12,6 +13,7 @@ export const ACTIVE_GAP_MS = 5 * 60 * 1000;
 export const DORMANT_GAP_MS = 90 * 60 * 1000;
 
 const MAX_EXCERPTS = 10;
+const MAX_CORRECTION_REFS = 50;
 const MAX_NAMED_TOOLS = 40;
 const MAX_BRAIN_FILES = 30;
 const READ_TOOLS = new Set(['Read', 'Grep', 'Glob', 'NotebookRead', 'LS']);
@@ -69,8 +71,9 @@ function capNamedCounts(byName) {
   return out;
 }
 
+// `cache_creation_1h` is the part of `cache_creation` kept one hour: it is never added to a total.
 function emptyTokens() {
-  return { input: 0, output: 0, cache_read: 0, cache_creation: 0 };
+  return { input: 0, output: 0, cache_read: 0, cache_creation: 0, cache_creation_1h: 0 };
 }
 
 function addTokens(target, usage) {
@@ -78,19 +81,22 @@ function addTokens(target, usage) {
   target.output += usage.output;
   target.cache_read += usage.cache_read;
   target.cache_creation += usage.cache_creation;
+  target.cache_creation_1h += usage.cache_creation_1h || 0;
 }
 
 const totalTokens = t => t.input + t.output + t.cache_read + t.cache_creation;
 
 export function buildCard(trace, context = {}) {
   const {
-    promptExcerpts = 'short',
+    promptExcerpts = 'none',
     brainPath = null,
     tildify = p => p,
     isHeavyCommand = null,
     now = Date.now(),
     recovered = false,
     platform = process.platform,
+    repo = null,
+    folderLabel = lastSegment,
   } = context;
   const keepExcerpts = promptExcerpts !== 'none';
 
@@ -107,6 +113,7 @@ export function buildCard(trace, context = {}) {
   const promptLengths = [];
   const conversation = { corrections: 0, rephrasings: 0, validations: 0 };
   const excerpts = [];
+  const correctionRefs = [];
   let openCost = null;
   let previousHumanText = null;
   let firstHumanText = null;
@@ -170,7 +177,7 @@ export function buildCard(trace, context = {}) {
       case 'prompt': {
         if (event.origin !== 'human') {
           prompts[event.origin === 'headless' ? 'headless' : 'automated']++;
-          if (subject === null && keepExcerpts) subject = excerpt(event.text, 80);
+          if (subject === null && keepExcerpts) subject = excerpt(redact(event.text), 80);
           break;
         }
         prompts.human++;
@@ -178,11 +185,16 @@ export function buildCard(trace, context = {}) {
         openCost = null;
         if (firstHumanText === null) {
           firstHumanText = event.text;
-          if (keepExcerpts) subject = excerpt(event.text, 80);
+          if (keepExcerpts) subject = excerpt(redact(event.text), 80);
         }
         const verdict = classifyPrompt(event.text, previousHumanText);
         previousHumanText = event.text;
-        if (verdict.correction) conversation.corrections++;
+        if (verdict.correction) {
+          conversation.corrections++;
+          if (correctionRefs.length < MAX_CORRECTION_REFS) {
+            correctionRefs.push({ at: event.t !== null && event.t !== undefined ? new Date(event.t).toISOString() : null, family: verdict.family, text: keepExcerpts ? excerpt(redact(event.text)) : null });
+          }
+        }
         if (verdict.rephrasing) conversation.rephrasings++;
         if (verdict.validation) conversation.validations++;
         if (verdict.correction || verdict.rephrasing) {
@@ -302,7 +314,8 @@ export function buildCard(trace, context = {}) {
       platform,
     },
     project: {
-      label: cwd ? lastSegment(cwd) : null,
+      label: cwd ? folderLabel(cwd) : null,
+      repo: typeof repo === 'string' && repo ? repo : null,
       cwd: cwd ? tildify(cwd) : null,
       cwd_count: trace.cwd_count || (cwd ? 1 : 0),
       branch: trace.branch || null,
@@ -338,9 +351,10 @@ export function buildCard(trace, context = {}) {
       },
       subject,
       excerpts: keepExcerpts
-        ? excerpts.map(e => ({ kind: e.kind, text: excerpt(e.text), responses_after: e.responses, active_min_after: minutes(e.ms) }))
+        ? excerpts.map(e => ({ kind: e.kind, text: excerpt(redact(e.text)), responses_after: e.responses, active_min_after: minutes(e.ms) }))
         : [],
       excerpts_kept: keepExcerpts,
+      correction_refs: correctionRefs,
     },
     tools: {
       total: toolsTotal,
@@ -357,7 +371,7 @@ export function buildCard(trace, context = {}) {
       transcripts: sub.transcripts,
       scanned: sub.scanned,
       responses: sub.responses,
-      tokens: { ...sub.tokens, total: totalTokens(sub.tokens) },
+      tokens: { ...emptyTokens(), ...sub.tokens, total: totalTokens(sub.tokens), by_model: sub.by_model || {} },
       tools_total: sub.tools_total,
       tool_errors: sub.tool_errors,
     },
