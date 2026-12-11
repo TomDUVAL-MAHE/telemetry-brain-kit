@@ -320,7 +320,7 @@ const commands = {
   },
 
   // Used by the person through the skill, and by the brain installer once it has the answer.
-  // Refusing keeps what is on disk; a refusal followed by an acceptance works like a pause.
+  // Refusing keeps what is on disk; after a new acceptance only sessions begun after it are read.
   async consent({ flags }) {
     if (flags.yes && flags.no) {
       process.exitCode = 1;

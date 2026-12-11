@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -164,6 +164,21 @@ test('refusing stops every hook and keeps the cards; what happens until a later 
   assert.equal(readJson(join(sandbox.stateDir, 'index.json')).pauses.at(-1).from, refusedAt);
   assert.equal(existsSync(cardOf('session-consent-0031')), false);
   assert.ok(existsSync(cardOf('session-consent-0030')));
+
+  // Begun during the refusal and going on after the new yes: never read.
+  sleepSync(1100);
+  const more = new TranscriptBuilder({ sessionId: 'session-consent-0031', start: new Date(Date.now() + 500).toISOString() });
+  more.human('Continue : refais le style du bouton, les tests doivent passer').wait(0.01).response();
+  appendFileSync(transcript, more.text());
+  // Begun during the first acceptance and going on after the new yes: its card stays as it was.
+  const card30 = readFileSync(cardOf('session-consent-0030'), 'utf8');
+  const first = join(dirname(transcript), 'session-consent-0030.jsonl');
+  appendFileSync(first, new TranscriptBuilder({ sessionId: 'session-consent-0030', start: new Date(Date.now() + 500).toISOString() }).human('Encore une chose, les tests doivent passer').wait(0.01).response().text());
+  sleepSync(1100);
+  cli('status');
+  assert.equal(existsSync(cardOf('session-consent-0031')), false);
+  assert.equal(readJson(join(sandbox.stateDir, 'index.json')).sessions['session-consent-0031'].status, 'before_consent');
+  assert.equal(readFileSync(cardOf('session-consent-0030'), 'utf8'), card30);
 
   assert.match(cli('purge', '--yes'), /1 fiche supprimée/);
   assert.equal(readJson(join(sandbox.stateDir, 'consent.json')).consent, 'accepted');
