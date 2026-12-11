@@ -16,7 +16,7 @@ node "${CLAUDE_PLUGIN_ROOT}/client/cli.mjs" <commande>
 | La personne veut | Commande | À faire avant ou après |
 |---|---|---|
 | Savoir où elle en est | `status` | Redis la sortie telle quelle. |
-| Accepter le relevé | `consent --yes` | Seulement après qu'elle l'a dit elle-même, jamais de ta propre initiative. Dis ce qui sera écrit et où (ligne « Dossier des fiches » de `status`). |
+| Accepter le relevé | `consent --yes` | Seulement après qu'elle l'a dit elle-même, jamais de ta propre initiative. Dis ce qui sera écrit et où (ligne « Dossier des fiches » de `status`), et que seules les sessions commencées après l'accord seront relevées. |
 | Refuser le relevé | `consent --no` | Rien n'est effacé : propose la purge si elle veut aussi effacer les fiches déjà écrites. |
 | Savoir si elle a donné son accord | `consent --status` | |
 | Savoir ce qui est relevé | `status`, puis le README du plugin | Résume : durées, prompts, outils, tokens, contexte, accès au second cerveau, système. Jamais ses documents, son navigateur ni ses messageries. |

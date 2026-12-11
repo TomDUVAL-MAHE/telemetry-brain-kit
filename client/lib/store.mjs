@@ -1,8 +1,9 @@
 import { mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { isHeavyCommand } from '../guard/classify.mjs';
-import { listTranscripts, peekSessionCwd, readEntryUuids, readSessionTrace } from '../sources/claude-code.mjs';
+import { listTranscripts, peekSessionCwd, peekSessionStart, readEntryUuids, readSessionTrace } from '../sources/claude-code.mjs';
 import { buildCard, isEmptyCard } from './card.mjs';
+import { readConsent } from './consent.mjs';
 import { readJson, statSafe, withLock, writeJson } from './fsx.mjs';
 import { brainPath, cardsDir, sessionCardsDir, settingsFile, stateDir, tildify } from './paths.mjs';
 import { redact } from './redact.mjs';
@@ -82,12 +83,30 @@ function ancestorUuids(transcript, trace, index) {
   return uuids.size ? { uuids, used } : null;
 }
 
-function processTranscript(transcript, { index, settings, base, brain, peaks, recovered, subagentBudgetMs }) {
+function consentSince() {
+  const since = Date.parse(readConsent().since || '');
+  return Number.isFinite(since) ? since : null;
+}
+
+// A session that began before the person agreed is never read, even if it goes on after:
+// its creation date, or else the time of its first line, is all that is looked at. Its
+// entry keeps no file path, so no later session reads it as an ancestor either.
+function startedBeforeConsent(transcript, since) {
+  if (since === null) return false;
+  if (transcript.birth_ms && transcript.birth_ms < since) return true;
+  // A log with no dated line at its head shows no start; any dated event before the
+  // agreement is still dropped by the pause that covers that time.
+  const start = peekSessionStart(transcript.file);
+  return start !== null && start < since;
+}
+
+function processTranscript(transcript, { index, settings, base, brain, peaks, recovered, subagentBudgetMs, since }) {
   const entry = {
     file: transcript.file, mtime_ms: transcript.mtime_ms, size: transcript.size,
     birth_ms: transcript.birth_ms, status: 'error', first_uuid: null, date: null, ancestors: [],
   };
   try {
+    if (startedBeforeConsent(transcript, since)) return { ...entry, file: null, status: 'before_consent' };
     if (!isPathInScope(peekSessionCwd(transcript.file), settings)) {
       entry.status = 'out_of_scope';
       removeCard(base, transcript.session_id);
@@ -100,7 +119,7 @@ function processTranscript(transcript, { index, settings, base, brain, peaks, re
       trace = readSessionTrace(transcript.file, { skipUuids: ancestry.uuids, subagentBudgetMs });
       entry.ancestors = ancestry.used;
     }
-    trace = withoutPausedEvents(trace, pauseIntervals(index));
+    trace = withoutPausedEvents(trace, pauseIntervals(index, since));
     const card = buildCard(trace, {
       promptExcerpts: settings.prompt_excerpts, brainPath: brain, tildify, isHeavyCommand, recovered,
     });
@@ -139,9 +158,11 @@ export function syncPauseState(settings, { now = Date.now() } = {}) {
   });
 }
 
-function pauseIntervals(index) {
+function pauseIntervals(index, since = null) {
   const intervals = (index.pauses || []).map(p => [Date.parse(p.from), Date.parse(p.to)]);
   if (index.paused_at) intervals.push([Date.parse(index.paused_at), Infinity]);
+  // Nothing from before the agreement, not even lines a later session copied from an older one.
+  if (since !== null) intervals.push([0, since - 1]);
   // A purge works like a pause that covers everything before it: a session that goes on
   // after the purge keeps only what happened since.
   if (index.purged_at) intervals.push([0, Date.parse(index.purged_at)]);
@@ -159,9 +180,11 @@ function withoutPausedEvents(trace, intervals) {
   return { ...trace, events, subagents };
 }
 
-function needsProcessing(transcript, index) {
+function needsProcessing(transcript, index, since = null) {
   const known = index.sessions[transcript.session_id];
   if (index.purged_at && transcript.mtime_ms <= Date.parse(index.purged_at)) return false;
+  // A log last written before the agreement is not even opened.
+  if (since !== null && transcript.mtime_ms < since) return false;
   return !known || known.mtime_ms !== transcript.mtime_ms || known.size !== transcript.size;
 }
 
@@ -185,8 +208,9 @@ export function processSession(file, { settings, recovered = false, subagentBudg
     session_id: file.replace(/\\/g, '/').split('/').pop().replace(/\.jsonl$/, ''),
     file, mtime_ms: Math.floor(st.mtimeMs), size: st.size, birth_ms: birthOf(file),
   };
-  if (!needsProcessing(transcript, index)) return index.sessions[transcript.session_id] || null;
-  const entry = processTranscript(transcript, { index, settings, base, brain: brainPath(), peaks: readPeaks(), recovered, subagentBudgetMs });
+  const since = consentSince();
+  if (!needsProcessing(transcript, index, since)) return index.sessions[transcript.session_id] || null;
+  const entry = processTranscript(transcript, { index, settings, base, brain: brainPath(), peaks: readPeaks(), recovered, subagentBudgetMs, since });
   updateIndex(fresh => {
     fresh.sessions[transcript.session_id] = entry;
   });
@@ -199,9 +223,10 @@ export function catchUp({ settings, maxSessions = 400, budgetMs = 20000, first =
   const base = cardsDir();
   mkdirSync(sessionCardsDir(base), { recursive: true });
   const index = loadIndex();
+  const since = consentSince();
   const listed = listTranscripts(projectsDir);
   const present = new Set(listed.map(t => t.session_id));
-  const pending = listed.filter(t => needsProcessing(t, index));
+  const pending = listed.filter(t => needsProcessing(t, index, since));
   pending.sort((a, b) => b.mtime_ms - a.mtime_ms);
   const queue = pending.slice(0, maxSessions).map(t => ({ ...t, birth_ms: birthOf(t.file) }));
   if (first) {
@@ -219,7 +244,7 @@ export function catchUp({ settings, maxSessions = 400, budgetMs = 20000, first =
   while (queue.length && now() - started <= budgetMs) {
     const transcript = queue.shift();
     const entry = processTranscript(transcript, {
-      index, settings, base, brain, peaks, recovered: transcript.file !== first, subagentBudgetMs: 1500,
+      index, settings, base, brain, peaks, recovered: transcript.file !== first, subagentBudgetMs: 1500, since,
     });
     if (!reread.has(transcript.session_id)) fromPending++;
     if (entry.status === 'card' && results[transcript.session_id]?.status !== 'card') cards++;

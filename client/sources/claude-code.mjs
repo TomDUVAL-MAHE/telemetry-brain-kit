@@ -361,6 +361,26 @@ export function peekSessionCwd(file, maxLines = 400) {
   return cwd;
 }
 
+// Time of the first dated line, the start of the session, read without going further.
+export function peekSessionStart(file, maxLines = 400) {
+  let start = null;
+  let seen = 0;
+  try {
+    forEachLine(file, line => {
+      const entry = parseLine(line);
+      const t = entry ? Date.parse(entry.timestamp) : NaN;
+      if (Number.isFinite(t)) {
+        start = t;
+        throw new StopReading();
+      }
+      if (++seen >= maxLines) throw new StopReading();
+    });
+  } catch (error) {
+    if (!(error instanceof StopReading)) throw error;
+  }
+  return start;
+}
+
 export function readEntryUuids(file) {
   const uuids = new Set();
   forEachLine(file, line => {

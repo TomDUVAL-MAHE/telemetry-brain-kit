@@ -15,10 +15,13 @@ export function pluginVersion() {
   return pkg && typeof pkg.version === 'string' ? pkg.version : null;
 }
 
+// `since` is the date of the first acceptance: sessions that began before it are never read.
+// A refusal followed by a new acceptance keeps it, the time in between counting as a pause.
 export function readConsent() {
   const saved = readJson(consentFile(), null);
-  if (!saved || !ANSWERS.has(saved.consent)) return { status: 'pending', at: null, plugin_version: null };
-  return { status: saved.consent, at: saved.at || null, plugin_version: saved.plugin_version || null };
+  if (!saved || !ANSWERS.has(saved.consent)) return { status: 'pending', at: null, plugin_version: null, since: null };
+  const since = saved.consent === 'accepted' ? saved.recording_since || saved.at || null : null;
+  return { status: saved.consent, at: saved.at || null, plugin_version: saved.plugin_version || null, since };
 }
 
 export function hasConsent() {
@@ -26,11 +29,15 @@ export function hasConsent() {
 }
 
 export function recordConsent(accepted, now = Date.now()) {
+  const previous = readJson(consentFile(), null) || {};
+  const at = new Date(now).toISOString();
+  const since = previous.recording_since || (previous.consent === 'accepted' ? previous.at : null) || (accepted ? at : null);
   writeJson(consentFile(), {
     version: 1,
     consent: accepted ? 'accepted' : 'refused',
-    at: new Date(now).toISOString(),
+    at,
     plugin_version: pluginVersion(),
+    ...(since ? { recording_since: since } : {}),
   });
   return readConsent();
 }

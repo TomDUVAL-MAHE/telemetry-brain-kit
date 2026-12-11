@@ -250,7 +250,7 @@ const commands = {
     }
     const previous = readConsent();
     let consent = previous;
-    if (flags.yes || (flags.no && previous.status !== 'refused')) consent = recordConsent(Boolean(flags.yes));
+    if ((flags.yes && previous.status !== 'accepted') || (flags.no && previous.status !== 'refused')) consent = recordConsent(Boolean(flags.yes));
     if (flags.yes || flags.no) {
       if (!isUninstalled()) bootstrap();
       if (flags.yes && previous.status === 'refused' && previous.at) {
@@ -262,7 +262,7 @@ const commands = {
     }
     if (flags.json) return json({ ...consent, file: consentFile() });
     const excerpts = loadSettings().prompt_excerpts === 'short' ? ', avec de courts extraits masqués de vos prompts (réglage prompt_excerpts)' : '';
-    if (flags.yes) return out(`Accord enregistré. Une fiche sera écrite pour chaque session dans ${cardsDir()}${excerpts}, et rien ne sort de ce poste. Pour retirer cet accord : consent --no.`);
+    if (flags.yes) return out(`Accord enregistré. Une fiche sera écrite pour chaque session commencée à partir de maintenant, dans ${cardsDir()}${excerpts} ; les sessions tenues avant cet accord ne sont jamais lues, et rien ne sort de ce poste. Pour retirer cet accord : consent --no.`);
     if (flags.no) return out("Refus enregistré : plus rien n'est relevé et les gardes mémoire sont arrêtés. Les fiches déjà écrites restent sur le poste : « purge mes fiches » pour les effacer.");
     out(consentLine(consent));
   },

@@ -34,7 +34,7 @@ node <dossier du plugin>/client/cli.mjs consent --status # voir l'état (--json 
 
 L'accord est gardé avec sa date et la version du plugin. Une installation plus ancienne, qui relevait sans avoir demandé, redemande l'accord et ne relève plus rien d'ici là.
 
-Une fois l'accord donné, demandez « mon usage » : le plugin lit les sessions encore présentes sur le poste et écrit leurs fiches, vous avez un premier relevé tout de suite.
+Le relevé commence à l'accord : seules les sessions commencées après lui ont une fiche. Les sessions tenues avant ne sont jamais lues, pas même celle où vous avez répondu.
 
 ## Ce qui est relevé
 

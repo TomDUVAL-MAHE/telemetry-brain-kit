@@ -4,7 +4,7 @@ import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { readJson } from '../client/lib/fsx.mjs';
+import { readJson, sleepSync } from '../client/lib/fsx.mjs';
 import { makeSandbox } from './helpers/sandbox.mjs';
 import { TranscriptBuilder } from './helpers/transcript.mjs';
 
@@ -103,8 +103,8 @@ test('an install that holds data but no recorded answer is asked again and recor
   assert.equal(contract().enabled, false);
 });
 
-test('accepting records the date and the plugin version, and the sessions on the machine get their cards', () => {
-  writeSession('session-consent-0020');
+test('accepting records the date and the plugin version, and only sessions begun after it get a card', () => {
+  const before = writeSession('session-consent-0020');
   const both = run('consent', '--yes', '--no');
   assert.equal(both.status, 1);
   assert.equal(existsSync(join(sandbox.stateDir, 'consent.json')), false);
@@ -112,13 +112,33 @@ test('accepting records the date and the plugin version, and the sessions on the
   const answer = JSON.parse(cli('consent', '--yes', '--json'));
   assert.equal(answer.status, 'accepted');
   assert.ok(Math.abs(Date.parse(answer.at) - Date.now()) < 60000);
+  assert.equal(answer.since, answer.at);
   assert.equal(answer.plugin_version, JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version);
   assert.equal(answer.file, join(sandbox.stateDir, 'consent.json'));
   assert.equal(readJson(answer.file).consent, 'accepted');
   assert.equal(contract().enabled, true);
+  assert.match(cli('consent', '--yes'), /les sessions tenues avant cet accord ne sont jamais lues/);
+  assert.equal(readJson(answer.file).at, answer.at);
+
+  // Begun before the agreement: one log last written before it, one still going on after it.
+  sleepSync(20);
+  const straddling = new TranscriptBuilder({ sessionId: 'session-consent-0021', start: new Date(Date.now() - 1800 * 1000).toISOString() });
+  straddling.human('Commencée avant, poursuivie après').wait(0.01).response();
+  straddling.writeTo(sandbox.projectsDir);
+  const after = writeSession('session-consent-0022', new Date().toISOString());
 
   assert.match(cli('status'), /Accord : donné le \d{2}\/\d{2}\/\d{4}/);
-  assert.ok(existsSync(cardOf('session-consent-0020')));
+  assert.equal(existsSync(cardOf('session-consent-0020')), false);
+  assert.equal(existsSync(cardOf('session-consent-0021')), false);
+  assert.ok(existsSync(cardOf('session-consent-0022')));
+  const sessions = readJson(join(sandbox.stateDir, 'index.json')).sessions;
+  assert.equal(sessions['session-consent-0020'], undefined);
+  assert.equal(sessions['session-consent-0021'].status, 'before_consent');
+  assert.equal(sessions['session-consent-0021'].file, null);
+
+  hook({ hook_event_name: 'SessionEnd', session_id: 'session-consent-0020', transcript_path: before });
+  assert.equal(existsSync(cardOf('session-consent-0020')), false);
+  assert.ok(after);
   assert.match(hook({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: UNCAPPED }, cwd: sandbox.root }), /permissionDecision":"deny"/);
 });
 
