@@ -117,7 +117,7 @@ test('an instinct is proposed from three corrections in two sessions, not before
   built = refresh(settings);
   assert.equal(built.instincts.find(i => i.family === 'already_said').status, 'proposed');
   assert.equal(built.instincts.find(i => i.family === 'still_failing').status, 'candidate');
-  assert.deepEqual(built.promotion, { min_occurrences: 3, min_sessions: 2 });
+  assert.deepEqual(built.promotion, { min_occurrences: 3, min_sessions: 2, after_rejection: { quiet_days: 30, factor: 2 } });
 });
 
 test('the same correction in two distinct projects makes a global instinct', () => {
@@ -211,17 +211,61 @@ test('without consent nothing is decided', () => {
   assert.match(result.stdout, /accord/);
 });
 
-test('retention drops old references, and an instinct left with none goes, decided or not', () => {
+test('retention drops old references and open instincts left with none, never a decision', () => {
   const settings = { ...bootstrap().settings, retention_days: 30 };
   session('session-ins-0060', { daysAgo: 60, corrections: [said(1)] });
-  session('session-ins-0061', { daysAgo: 1, corrections: ['Revert that change'] });
+  session('session-ins-0061', { daysAgo: 60, corrections: ['Revert that change'] });
+  session('session-ins-0062', { daysAgo: 60, corrections: ['Ça marche toujours pas'] });
+  session('session-ins-0063', { daysAgo: 1, corrections: ['Revert this one too'] });
   const built = refresh(settings);
-  const old = built.instincts.find(i => i.family === 'already_said');
-  decideInstinct(old.id, { accept: false });
+  const rejected = built.instincts.find(i => i.family === 'already_said');
+  const accepted = built.instincts.find(i => i.family === 'still_failing');
+  decideInstinct(rejected.id, { accept: false });
+  decideInstinct(accepted.id, { accept: true, rule: 'Relancer le test avant de dire fini' });
 
-  assert.equal(applyRetention(settings), 1);
+  assert.equal(applyRetention(settings), 3);
   const after = updateInstincts(settings);
-  assert.deepEqual(after.instincts.map(i => i.family), ['undo']);
+  assert.deepEqual(after.instincts.map(i => [i.family, i.status, i.occurrences]), [['undo', 'candidate', 1], ['still_failing', 'accepted', 1], ['already_said', 'rejected', 1]]);
+  assert.equal(after.instincts.find(i => i.id === accepted.id).rule, 'Relancer le test avant de dire fini');
+  assert.deepEqual(after.instincts.find(i => i.id === rejected.id).refs, rejected.refs);
+  assert.deepEqual(updateInstincts(settings).instincts, after.instincts);
+});
+
+// Cards reduced to what the instincts read: one correction of the family per item.
+function fakeCards(family, items) {
+  return items.map(([session, at]) => ({ session_id: session, project: { label: 'shop-api' }, conversation: { correction_refs: [{ at, family, text: null }] } }));
+}
+
+test('after a rejection the family stays quiet 30 days, then needs twice the threshold', () => {
+  const t0 = Date.parse('2026-10-01T10:00:00.000Z');
+  const at = days => new Date(t0 + days * DAY_MS).toISOString();
+  const first = fakeCards('undo', [['s1', at(0)], ['s1', at(0.01)], ['s2', at(1)]]);
+  const built = buildInstincts(first, null, { now: t0 + 2 * DAY_MS });
+  assert.equal(built.instincts[0].status, 'proposed');
+  const rejected = { ...built, instincts: built.instincts.map(i => ({ ...i, status: 'rejected', decided_at: at(2) })) };
+
+  // Four corrections in three sessions within the quiet month: more than the usual threshold, still quiet.
+  const later = [...first, ...fakeCards('undo', [['s3', at(3)], ['s3', at(3.01)], ['s4', at(4)], ['s5', at(5)]])];
+  let next = buildInstincts(later, rejected, { now: t0 + 20 * DAY_MS });
+  let open = next.instincts.find(i => i.status !== 'rejected');
+  assert.equal(open.status, 'candidate');
+  assert.equal(open.occurrences, 4);
+
+  // Past the quiet month, the usual threshold is not enough any more.
+  next = buildInstincts(later, next, { now: t0 + 40 * DAY_MS });
+  assert.equal(next.instincts.find(i => i.id === open.id).status, 'candidate');
+
+  // Six corrections in four sessions: twice the threshold, proposed again.
+  const enough = [...later, ...fakeCards('undo', [['s6', at(35)], ['s6', at(35.01)]])];
+  next = buildInstincts(enough, next, { now: t0 + 40 * DAY_MS });
+  open = next.instincts.find(i => i.id === open.id);
+  assert.equal(open.status, 'proposed');
+  assert.equal(open.occurrences, 6);
+  assert.equal(open.sessions, 4);
+
+  // Another family is never held back by this rejection.
+  const other = buildInstincts([...enough, ...fakeCards('wrong', [['s7', at(36)], ['s7', at(36.01)], ['s8', at(37)]])], next, { now: t0 + 38 * DAY_MS });
+  assert.equal(other.instincts.find(i => i.family === 'wrong').status, 'proposed');
 });
 
 test('a purge and an uninstall with purge delete the instincts', () => {

@@ -52,7 +52,7 @@ Tu aides la personne à améliorer sa façon de travailler avec l'assistant, à 
 
       Passe le texte de façon que le shell n'y touche pas : entre apostrophes simples (une apostrophe du texte s'écrit `'\''`), jamais entre guillemets doubles s'il contient un accent grave ou un `$`.
 
-      Si elle dit que ça ne vaut pas une règle : `instincts --reject <id>`. « Plus tard » : rien.
+      Si elle dit que ça ne vaut pas une règle : `instincts --reject <id>` ; ce genre de correction ne lui sera plus proposé pendant 30 jours, puis seulement s'il revient deux fois plus souvent. « Plus tard » : rien.
    5. N'écris la règle nulle part ailleurs, ni dans le second cerveau ni dans un fichier d'instructions : dis à la personne que le skill `learn` de son second cerveau (brain-kit) peut ensuite la ranger.
 
 5. Présente une liste numérotée des autres propositions, cinq au plus, la plus utile d'abord. Pour chacune : le constat chiffré en une ligne, la proposition en une ou deux lignes. Puis demande lesquelles appliquer.

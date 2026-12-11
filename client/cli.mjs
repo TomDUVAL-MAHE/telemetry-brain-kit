@@ -285,7 +285,7 @@ const commands = {
       if (flags.json) return json(result.instinct);
       return out(accept
         ? `Règle enregistrée pour ${id} : ${result.instinct.rule}\nElle reste dans ${instinctsFile()} ; le skill learn du second cerveau peut la ranger.`
-        : `${id} refusée : elle ne sera plus proposée. Une correction du même genre qui reviendrait ouvrira une nouvelle entrée.`);
+        : `${id} refusée : elle ne sera plus proposée. Une correction du même genre qui reviendrait ouvrira une nouvelle entrée, proposée au plus tôt dans 30 jours, et seulement si elle revient deux fois plus souvent.`);
     }
     await refresh(settings);
     const saved = readInstincts() || { schema: 1, updated_at: null, excerpts_kept: settings.prompt_excerpts !== 'none', promotion: null, instincts: [] };

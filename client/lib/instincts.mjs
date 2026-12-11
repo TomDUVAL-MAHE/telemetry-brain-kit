@@ -12,6 +12,9 @@ import { readCards } from './store.mjs';
 
 export const INSTINCTS_SCHEMA = 1;
 export const PROMOTION = Object.freeze({ min_occurrences: 3, min_sessions: 2 });
+// After the person rejects an instinct, its family stays quiet for a while, then needs a
+// stronger signal to be proposed again.
+export const AFTER_REJECTION = Object.freeze({ quiet_days: 30, factor: 2 });
 
 const GENERATOR = 'telemetry-brain-kit';
 const SUBJECT_SIMILARITY = 0.5;
@@ -59,13 +62,17 @@ function newId(family, first, taken) {
   }
 }
 
-function describe({ id, status, rule, family, refs, sample, decided_at }, now) {
+// `rejectedAt` is the latest rejection in the family of an open instinct, if any.
+function describe({ id, status, rule, family, refs, sample, decided_at }, now, rejectedAt = null) {
   const dated = refs.map(r => r.at).filter(Boolean).sort();
   const projects = [...new Set(refs.map(r => r.project).filter(Boolean))].sort();
   const occurrences = refs.length;
   const sessions = new Set(refs.map(r => r.session_id)).size;
   const lastSeen = dated.length ? dated[dated.length - 1] : null;
-  const promoted = occurrences >= PROMOTION.min_occurrences && sessions >= PROMOTION.min_sessions;
+  const sinceRejection = rejectedAt === null ? Infinity : (now - rejectedAt) / DAY_MS;
+  const factor = rejectedAt === null ? 1 : AFTER_REJECTION.factor;
+  const promoted = sinceRejection >= AFTER_REJECTION.quiet_days
+    && occurrences >= factor * PROMOTION.min_occurrences && sessions >= factor * PROMOTION.min_sessions;
   return {
     id,
     status: OPEN.has(status) ? (promoted ? 'proposed' : 'candidate') : status,
@@ -89,8 +96,9 @@ function sortInstincts(list) {
   return list.sort((a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status) || b.confidence - a.confidence || a.id.localeCompare(b.id));
 }
 
-// Decided instincts keep the corrections they were decided on; every other correction is
-// grouped by family, and with excerpts kept, by a similar wording within the family.
+// Decided instincts keep the corrections they were decided on, even once the cards that held
+// them are gone: only a purge removes a decision. Every other correction is grouped by
+// family, and with excerpts kept, by a similar wording within the family.
 export function buildInstincts(cards, previous = null, { excerptsKept = false, now = Date.now() } = {}) {
   const before = isPlainObject(previous) && Array.isArray(previous.instincts) ? previous.instincts.filter(i => isPlainObject(i) && typeof i.id === 'string') : [];
   const refs = cardRefs(cards, excerptsKept);
@@ -123,11 +131,20 @@ export function buildInstincts(cards, previous = null, { excerptsKept = false, n
   }
 
   const instincts = [];
+  const lastRejection = new Map();
   for (const instinct of closed) {
-    const kept = closedRefs.get(instinct.id);
-    if (!kept.length || taken.has(instinct.id)) continue;
+    if (taken.has(instinct.id)) continue;
+    const onCards = new Map(closedRefs.get(instinct.id).map(r => [refKey(r), r]));
+    const stored = (Array.isArray(instinct.refs) ? instinct.refs : [])
+      .filter(r => isPlainObject(r) && typeof r.session_id === 'string')
+      .map(r => onCards.get(refKey(r)) || { session_id: r.session_id, at: typeof r.at === 'string' ? r.at : null, project: typeof r.project === 'string' ? r.project : null });
+    const kept = [...new Map([...stored, ...onCards.values()].map(r => [refKey(r), r])).values()]
+      .sort((a, b) => String(a.at).localeCompare(String(b.at)) || a.session_id.localeCompare(b.session_id));
+    if (!kept.length) continue;
     taken.add(instinct.id);
     instincts.push(describe({ ...instinct, refs: kept, sample: excerptsKept ? instinct.sample : null }, now));
+    const decided = Date.parse(instinct.decided_at || '');
+    if (instinct.status === 'rejected' && Number.isFinite(decided) && !(lastRejection.get(instinct.family) >= decided)) lastRejection.set(instinct.family, decided);
   }
 
   // An open group keeps the id of the earlier open instinct it shares the most corrections with.
@@ -145,7 +162,7 @@ export function buildInstincts(cards, previous = null, { excerptsKept = false, n
     }
     const id = best ? best.id : newId(cluster.family, cluster.refs[0], taken);
     taken.add(id);
-    instincts.push(describe({ id, status: 'candidate', rule: null, family: cluster.family, refs: cluster.refs, sample: cluster.sample, decided_at: null }, now));
+    instincts.push(describe({ id, status: 'candidate', rule: null, family: cluster.family, refs: cluster.refs, sample: cluster.sample, decided_at: null }, now, lastRejection.get(cluster.family) ?? null));
   }
 
   return {
@@ -153,7 +170,7 @@ export function buildInstincts(cards, previous = null, { excerptsKept = false, n
     generator: GENERATOR,
     updated_at: new Date(now).toISOString(),
     excerpts_kept: Boolean(excerptsKept),
-    promotion: { ...PROMOTION },
+    promotion: { ...PROMOTION, after_rejection: { ...AFTER_REJECTION } },
     instincts: sortInstincts(instincts),
   };
 }

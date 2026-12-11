@@ -10,7 +10,7 @@ This file is a contract. Other tools read `instincts.json` (the `learn` skill of
 
 ## When it is written
 
-At the end of every session, right after the session card is written, and at every catch-up. The file is rebuilt from the cards on disk and from the decisions already in the file, under a lock, so the same cards always give the same instincts: running it twice changes nothing, apart from `confidence` from one day to the next. The file is not written again when its content would not change. Nothing is written without the person's consent, nor while the plugin is paused.
+At the end of every session, right after the session card is written, and at every catch-up. The file is rebuilt from the cards on disk and from the decisions already in the file, under a lock, so the same cards always give the same instincts: running it twice changes nothing, apart from what depends on the date (`confidence` from one day to the next, and the end of the quiet month after a rejection, see Status). The file is not written again when its content would not change. Nothing is written without the person's consent, nor while the plugin is paused.
 
 ## Top level
 
@@ -20,7 +20,7 @@ At the end of every session, right after the session card is written, and at eve
 | `generator` | string | `telemetry-brain-kit`. |
 | `updated_at` | ISO date | When the content of the file last changed: a rebuild that changed something, or a decision. |
 | `excerpts_kept` | boolean | `true` when the person keeps short prompt excerpts (`prompt_excerpts` is `"short"`). When `false`, the file holds no prompt text at all. |
-| `promotion` | object | `{ "min_occurrences": 3, "min_sessions": 2 }`: the threshold described under Status. |
+| `promotion` | object | `{ "min_occurrences": 3, "min_sessions": 2, "after_rejection": { "quiet_days": 30, "factor": 2 } }`: the threshold described under Status, and how it changes after a rejection. `after_rejection` was added in version 0.2.0 of the plugin; a reader must not require it. |
 | `instincts` | array | The instincts, sorted by status (`proposed`, `candidate`, `accepted`, `rejected`), then by `confidence`, highest first, then by `id`. |
 
 ## An instinct
@@ -75,11 +75,15 @@ When `excerpts_kept` is `false`, there is one open instinct per family. When it 
 | Status | Meaning |
 |---|---|
 | `candidate` | Seen, not yet often enough. |
-| `proposed` | Seen at least `promotion.min_occurrences` times (3) in at least `promotion.min_sessions` sessions (2). The weekly review shows these to the person. An instinct whose references shrink below the threshold (retention, a rebuilt card) goes back to `candidate`. |
+| `proposed` | Seen at least `promotion.min_occurrences` times (3) in at least `promotion.min_sessions` sessions (2), with the stricter rule below when its family was rejected. The weekly review shows these to the person. An instinct whose references shrink below the threshold (retention, a rebuilt card) goes back to `candidate`. |
 | `accepted` | The person accepted a rule for it. `rule` holds the text. |
 | `rejected` | The person said it is not worth a rule. |
 
 `candidate` and `proposed` are open: new corrections of the same family (and, with excerpts, of a similar wording) join them. `accepted` and `rejected` are closed: they keep the references they had when the person decided, and a later correction of the same kind starts a new instinct, with a new id. A decision is only made by the person: `cli.mjs instincts --accept <id> --rule "<text>"` or `cli.mjs instincts --reject <id>`, on an open instinct.
+
+### After a rejection
+
+A rejection quiets the whole family, so the person is not asked the same question again the next week. Take the latest `decided_at` among the `rejected` instincts of a family. For `after_rejection.quiet_days` (30) days after it, every open instinct of that family stays `candidate`, however often it is seen: its corrections are still counted, they are just not proposed. From then on, an open instinct of that family becomes `proposed` only once it reaches `after_rejection.factor` (2) times the usual threshold: 6 corrections in 4 sessions. The corrections made during the quiet month count towards it. A later rejection in the same family starts a new quiet month, with the same factor; an accepted instinct changes nothing. Other families are not affected.
 
 ## Confidence
 
@@ -96,7 +100,7 @@ Rounded to two decimals. One correction seen today gives `0.49`; ten corrections
 
 With `prompt_excerpts` at `"none"` (the default), the file holds no prompt text, neither in clear nor hashed: references, counts, families and project labels only. With `"short"`, `sample` holds 120 masked characters. Every text written (`sample`, `rule`) goes through `client/lib/redact.mjs` first.
 
-Retention (`retention_days`) applies through the cards: a reference whose session card was removed disappears, and an instinct left with no reference is removed, whatever its status. A purge and an uninstall with purge delete `instincts.json`.
+Retention (`retention_days`) applies through the cards: for an open instinct (`candidate`, `proposed`), a reference whose session card was removed disappears, and an open instinct left with no reference is removed. A decided instinct (`accepted`, `rejected`) is never removed by retention: it keeps the references it was decided on, even once their cards are gone, so a rule and a rejection outlive the cards. Only a purge and an uninstall with purge remove decisions: they delete `instincts.json`.
 
 ## Compatibility
 

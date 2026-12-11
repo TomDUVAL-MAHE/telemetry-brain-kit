@@ -49,7 +49,7 @@ Rien n'est relevé tant que la personne n'a pas accepté : les hooks n'écrivent
 | Réglages | `~/.brain-kit/telemetry-settings.json` |
 | État, accord, journaux des gardes | `~/.brain-kit/telemetry-state/` |
 
-Les fiches de plus de 180 jours sont supprimées (`retention_days`, `0` pour tout garder) ; une correction récurrente perd les références des fiches supprimées, et disparaît quand il ne lui en reste aucune. Les revues et les exports restent jusqu'à une purge.
+Les fiches de plus de 180 jours sont supprimées (`retention_days`, `0` pour tout garder) ; une correction récurrente encore ouverte perd les références des fiches supprimées, et disparaît quand il ne lui en reste aucune ; une correction acceptée ou refusée garde ses références et ne part qu'avec une purge. Les revues et les exports restent jusqu'à une purge.
 
 ## Aucun réseau
 
