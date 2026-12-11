@@ -1,5 +1,6 @@
 {
   "name": "telemetry-brain-kit",
+  "version": "0.2.0",
   "description": "Télémétrie locale et personnelle pour Claude Code : une fiche par session, une page de lecture, une revue de la semaine et un garde mémoire. Rien ne sort du poste.",
   "author": {
     "name": "Tom Duval-Mahé"
