@@ -35,7 +35,7 @@ function cardRefs(cards, excerptsKept) {
       const ref = {
         session_id: card.session_id,
         at: typeof r.at === 'string' ? r.at : null,
-        project: (card.project && card.project.label) || null,
+        project: (card.project && (card.project.repo || card.project.label)) || null,
         family: r.family,
         text: excerptsKept && typeof r.text === 'string' && r.text ? r.text : null,
       };

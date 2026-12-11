@@ -44,7 +44,7 @@ At the end of every session, right after the session card is written, and at eve
 
 ## References
 
-A reference points at one correction without holding its text. `session_id` is the id of the session in the AI tool, and names its log file (`<session_id>.jsonl` under the tool's projects folder). `at` is the exact `timestamp` of the prompt line in that log, as the tool wrote it, so a reader finds the correction with a plain search for that string and reads the few lines around it. `project` is the last segment of the session's working folder, the same `project.label` as in the session card.
+A reference points at one correction without holding its text. `session_id` is the id of the session in the AI tool, and names its log file (`<session_id>.jsonl` under the tool's projects folder). `at` is the exact `timestamp` of the prompt line in that log, as the tool wrote it, so a reader finds the correction with a plain search for that string and reads the few lines around it. `project` is the project of the session card: its `project.repo` when the session ran in a git repository, so that two worktrees of one repository count as one project, otherwise its `project.label`, the last segment of the working folder. Before version 0.2.0 it was always `project.label`; references written then keep that value until their card is rebuilt.
 
 The command `instincts --json` adds a `transcript` field to each reference: the full path of the log on this machine. It is never stored in `instincts.json`, because that path carries the account name.
 

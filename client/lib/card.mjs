@@ -93,6 +93,7 @@ export function buildCard(trace, context = {}) {
     now = Date.now(),
     recovered = false,
     platform = process.platform,
+    repo = null,
   } = context;
   const keepExcerpts = promptExcerpts !== 'none';
 
@@ -311,6 +312,7 @@ export function buildCard(trace, context = {}) {
     },
     project: {
       label: cwd ? lastSegment(cwd) : null,
+      repo: typeof repo === 'string' && repo ? repo : null,
       cwd: cwd ? tildify(cwd) : null,
       cwd_count: trace.cwd_count || (cwd ? 1 : 0),
       branch: trace.branch || null,

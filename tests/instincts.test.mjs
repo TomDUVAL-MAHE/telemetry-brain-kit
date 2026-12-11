@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -9,6 +9,7 @@ import { classifyPrompt } from '../client/lib/conversation.mjs';
 import { readJson } from '../client/lib/fsx.mjs';
 import { buildInstincts, confidenceOf, decideInstinct, readInstincts, updateInstincts } from '../client/lib/instincts.mjs';
 import { instinctsFile } from '../client/lib/paths.mjs';
+import { repoLabel } from '../client/lib/project.mjs';
 import { applyRetention, catchUp, readCards } from '../client/lib/store.mjs';
 import { buildReportData } from '../report/render.mjs';
 import { makeSandbox } from './helpers/sandbox.mjs';
@@ -313,4 +314,45 @@ test('the page counts recurring corrections and shows no wording when excerpts a
   assert.equal(data.instincts.open[0].sample, null);
   assert.ok(!JSON.stringify(data.instincts).includes(MARKER));
   assert.equal(readJson(instinctsFile()).schema, 1);
+});
+
+function git(cwd, ...args) {
+  const result = spawnSync('git', ['-c', 'user.name=Sam', '-c', 'user.email=sam@example.com', '-c', 'init.defaultBranch=main', ...args], { cwd, encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+}
+
+test('the project is the git repository, so two worktrees count as one project', () => {
+  const main = join(sandbox.root, 'code', 'shop-api');
+  mkdirSync(main, { recursive: true });
+  git(main, 'init', '-q');
+  git(main, 'commit', '-q', '--allow-empty', '-m', 'init');
+  const tree = join(sandbox.root, 'code', '.worktrees', 'shop-api-v2');
+  git(main, 'worktree', 'add', '-q', tree);
+  const plain = join(sandbox.root, 'code', 'notes');
+  mkdirSync(plain, { recursive: true });
+
+  assert.equal(repoLabel(main), 'shop-api');
+  assert.equal(repoLabel(tree), 'shop-api');
+  assert.equal(repoLabel(join(tree, 'missing', 'sub')), 'shop-api');
+  assert.equal(repoLabel(plain), null);
+  assert.equal(repoLabel(join(sandbox.root, 'gone')), null);
+
+  const { settings } = bootstrap();
+  session('session-ins-0080', { cwd: main, corrections: [said(1)] });
+  session('session-ins-0081', { cwd: tree, corrections: [said(2)] });
+  let built = refresh(settings);
+  assert.equal(built.instincts[0].scope, 'project');
+  assert.equal(built.instincts[0].project, 'shop-api');
+  assert.deepEqual(readCards().map(c => [c.project.label, c.project.repo]).sort(), [['shop-api', 'shop-api'], ['shop-api-v2', 'shop-api']]);
+
+  // Without git the folder name stays the project.
+  session('session-ins-0082', { cwd: plain, corrections: [said(3)] });
+  built = refresh(settings);
+  assert.deepEqual(built.instincts[0].projects, ['notes', 'shop-api']);
+
+  // With an origin remote, its name wins, and its address is never kept.
+  git(main, 'remote', 'add', 'origin', 'https://sam:tok3n@git.example.com/team/shop-backend.git');
+  assert.equal(repoLabel(tree), 'shop-backend');
+  git(main, 'remote', 'set-url', 'origin', 'git@git.example.com:team/shop-backend.git');
+  assert.equal(repoLabel(main), 'shop-backend');
 });

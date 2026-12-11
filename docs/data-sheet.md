@@ -11,7 +11,7 @@ Il lit les journaux de session que Claude Code écrit déjà sur le poste et en 
 | Bloc de la fiche | Contenu |
 |---|---|
 | Identification | Identifiant de session de l'outil, date de calcul, outil et version, système (`client`) |
-| `project` | Nom du dossier de travail, son chemin avec le dossier personnel remplacé par `~`, nombre de dossiers, branche git |
+| `project` | Nom du dossier de travail, nom du dépôt git (le dernier segment du dépôt distant `origin`, jamais son adresse, sinon le dossier du dépôt principal), son chemin avec le dossier personnel remplacé par `~`, nombre de dossiers, branche git |
 | `time` | Début et fin, jour, temps actif, attentes, périodes laissées ouvertes |
 | `prompts`, `turns` | Nombre de prompts écrits, automatiques ou par script, interruptions, longueur des prompts (total, médiane, max), nombre de réponses |
 | `conversation` | Nombre de corrections, reformulations, validations ; l'horodatage et le genre de formulation de chaque correction (50 au plus) ; le premier prompt contient-il un critère de vérification. Texte : rien par défaut (voir plus bas) |
