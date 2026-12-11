@@ -141,7 +141,7 @@ export function buildInstincts(cards, previous = null, { excerptsKept = false, n
       .map(r => onCards.get(refKey(r)) || { session_id: r.session_id, at: typeof r.at === 'string' ? r.at : null, project: typeof r.project === 'string' ? withoutAccountName(r.project) : null });
     const kept = [...new Map([...stored, ...onCards.values()].map(r => [refKey(r), r])).values()]
       .sort((a, b) => String(a.at).localeCompare(String(b.at)) || a.session_id.localeCompare(b.session_id));
-    if (!kept.length) continue;
+    // A decision outlives its references: an accepted rule never disappears.
     taken.add(instinct.id);
     instincts.push(describe({ ...instinct, refs: kept, sample: excerptsKept ? instinct.sample : null }, now));
     const decided = Date.parse(instinct.decided_at || '');
@@ -181,11 +181,19 @@ export function readInstincts(base = cardsDir()) {
   return isPlainObject(saved) && saved.schema === INSTINCTS_SCHEMA && Array.isArray(saved.instincts) ? saved : null;
 }
 
+// A file on disk that cannot be read as schema 1, broken or written by a later version, is
+// never rewritten: it may hold accepted rules. `doctor` says so.
+export function instinctsUnreadable(base = cardsDir()) {
+  return Boolean(statSafe(instinctsFile(base))) && !readInstincts(base);
+}
+
 // Called after the cards are written, kept and masked: at the end of a session and at every
-// catch-up. Nothing is written while no correction has been seen, nor when nothing changed.
+// catch-up. Nothing is written while no correction has been seen, nor when nothing changed,
+// nor over a file that cannot be read.
 export function updateInstincts(settings, { base = cardsDir(), now = Date.now() } = {}) {
   const file = instinctsFile(base);
   return withLock(file, () => {
+    if (instinctsUnreadable(base)) return null;
     const previous = readInstincts(base);
     const next = buildInstincts(readCards({ base }), previous, { excerptsKept: settings.prompt_excerpts !== 'none', now });
     const unchanged = previous

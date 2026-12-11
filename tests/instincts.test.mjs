@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -390,4 +390,34 @@ test('the account name never names a project: the home folder, or a repository n
   } finally {
     process.env.HOME = savedHome;
   }
+});
+
+test('an instincts file that cannot be read, or of a later schema, is never rewritten, and doctor says so', () => {
+  const { settings } = bootstrap();
+  session('session-ins-0100', { corrections: [said(1)] });
+  session('session-ins-0101', { corrections: [said(2)] });
+  const file = instinctsFile();
+  mkdirSync(dirname(file), { recursive: true });
+  for (const content of [
+    '{"schema":1,"instincts":[{"id":"ins-aaaaaaaaaaaa","status":"accepted","rule":"Toujours X","family":"wrong","refs":[]}] ,',
+    JSON.stringify({ schema: 2, instincts: [{ id: 'ins-aaaaaaaaaaaa', status: 'accepted', rule: 'Toujours X' }] }),
+  ]) {
+    writeFileSync(file, content);
+    assert.equal(refresh(settings), null);
+    assert.equal(readFileSync(file, 'utf8'), content);
+    const doctor = JSON.parse(cli('doctor', '--json').stdout).checks.find(c => c.name === 'instincts');
+    assert.equal(doctor.ok, false);
+    assert.match(doctor.detail, /laissés tels quels/);
+    assert.equal(readFileSync(file, 'utf8'), content);
+  }
+  rmSync(file);
+  assert.equal(JSON.parse(cli('doctor', '--json').stdout).checks.find(c => c.name === 'instincts').ok, true);
+});
+
+test('an accepted rule never disappears, even with no reference left', () => {
+  const previous = { schema: 1, instincts: [{ id: 'ins-aaaaaaaaaaaa', status: 'accepted', rule: 'Toujours X', family: 'wrong', refs: [], decided_at: '2026-12-01T10:00:00.000Z' }] };
+  const built = buildInstincts([], previous);
+  assert.equal(built.instincts.length, 1);
+  assert.equal(built.instincts[0].rule, 'Toujours X');
+  assert.equal(built.instincts[0].status, 'accepted');
 });

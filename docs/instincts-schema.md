@@ -10,7 +10,7 @@ This file is a contract. Other tools read `instincts.json` (the `learn` skill of
 
 ## When it is written
 
-At the end of every session, right after the session card is written, and at every catch-up. The file is rebuilt from the cards on disk and from the decisions already in the file, under a lock, so the same cards always give the same instincts: running it twice changes nothing, apart from what depends on the date (`confidence` from one day to the next, and the end of the quiet month after a rejection, see Status). The file is not written again when its content would not change. Nothing is written without the person's consent, nor while the plugin is paused.
+At the end of every session, right after the session card is written, and at every catch-up. The file is rebuilt from the cards on disk and from the decisions already in the file, under a lock, so the same cards always give the same instincts: running it twice changes nothing, apart from what depends on the date (`confidence` from one day to the next, and the end of the quiet month after a rejection, see Status). The file is not written again when its content would not change. Nothing is written without the person's consent, nor while the plugin is paused. A file that cannot be read as schema 1, because it is broken or was written by a later version, is never rewritten, since it may hold accepted rules: it stays as it is, is no longer updated, and `doctor` reports it.
 
 ## Top level
 
@@ -100,7 +100,7 @@ Rounded to two decimals. One correction seen today gives `0.49`; ten corrections
 
 With `prompt_excerpts` at `"none"` (the default), the file holds no prompt text, neither in clear nor hashed: references, counts, families and project labels only. With `"short"`, `sample` holds 120 masked characters. Every text written (`sample`, `rule`) goes through `client/lib/redact.mjs` first.
 
-Retention (`retention_days`) applies through the cards: for an open instinct (`candidate`, `proposed`), a reference whose session card was removed disappears, and an open instinct left with no reference is removed. A decided instinct (`accepted`, `rejected`) is never removed by retention: it keeps the references it was decided on, even once their cards are gone, so a rule and a rejection outlive the cards. Only a purge and an uninstall with purge remove decisions: they delete `instincts.json`.
+Retention (`retention_days`) applies through the cards: for an open instinct (`candidate`, `proposed`), a reference whose session card was removed disappears, and an open instinct left with no reference is removed. A decided instinct (`accepted`, `rejected`) is never removed by retention: it keeps the references it was decided on, even once their cards are gone, and stays even with no reference left, so a rule and a rejection outlive the cards. Only a purge and an uninstall with purge remove decisions: they delete `instincts.json`.
 
 ## Compatibility
 

@@ -13,7 +13,7 @@ import { writeReport } from '../report/render.mjs';
 import { writeExport } from './lib/export.mjs';
 import { isMainModule, readJson, sleepSync, statSafe } from './lib/fsx.mjs';
 import { HOOK_ERRORS_WINDOW_DAYS, HOOK_SILENT_DAYS, readHookErrors, silentHooks, startTracking } from './lib/health.mjs';
-import { decideInstinct, readInstincts, scrubInstinctText, updateInstincts } from './lib/instincts.mjs';
+import { decideInstinct, instinctsUnreadable, readInstincts, scrubInstinctText, updateInstincts } from './lib/instincts.mjs';
 import { collectMachineSnapshot, installedSkills, refreshMachineSnapshot } from './lib/machine.mjs';
 import { migrate } from './lib/migrate.mjs';
 import { loadPrices } from './lib/prices.mjs';
@@ -467,6 +467,8 @@ const commands = {
     const consent = readConsent();
     check('accord', consent.status === 'accepted', consentLine(consent));
     check('réglages', settings && !settings.unreadable, settings && settings.unreadable ? `illisibles, à réparer : ${settingsFile()}` : settingsFile());
+    const heldInstincts = instinctsUnreadable();
+    check('instincts', !heldInstincts, heldInstincts ? `illisibles ou d'une version plus récente du plugin, laissés tels quels et plus mis à jour : ${instinctsFile()}` : instinctsFile());
     const contract = readJson(contractFile(), null);
     check('contrat', contract && contract.version === 1 && typeof contract.cards_path === 'string', contractFile());
     const projects = statSafe(claudeProjectsDir());

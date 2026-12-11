@@ -28,7 +28,7 @@ All notable changes to this plugin are listed here. The format follows [Keep a C
 ### Changed
 
 - Instincts are scoped by git repository rather than folder name, so two worktrees or clones of one repository count as one project. Outside git the folder name is kept.
-- Accepted and rejected instincts are never removed by retention, only by an explicit purge; open ones still lose the references of deleted cards.
+- Accepted and rejected instincts are never removed by retention, only by an explicit purge, even with no reference left; open ones still lose the references of deleted cards. An `instincts.json` that cannot be read, or of a later schema, is never rewritten, and `doctor` reports it.
 - Saving the settings keeps keys the plugin does not know, whatever command saves them.
 - Tokens by model in the aggregate now include the subagents' tokens; on a card written before 0.2.0 they show under one line, `sous-agents (modèle non relevé)`.
 - `purge` also removes the hooks' error journal.
