@@ -38,7 +38,7 @@ Par défaut (`prompt_excerpts` à `"none"`), aucune fiche ne contient de texte d
 
 ## Consentement
 
-Rien n'est relevé ni écrit tant que la personne n'a pas accepté. Au début d'une nouvelle session, une ligne lui demande son accord et dit ce qui serait écrit et où. L'accord ou le refus est gardé dans `telemetry-state/consent.json`, avec sa date et la version du plugin. Une installation antérieure à ce mécanisme redemande l'accord. Accepter fait aussi lire les sessions passées encore présentes sur le poste ; la période entre un refus et un accord n'est jamais relevée. Refuser arrête tout relevé mais n'efface rien.
+Rien n'est relevé tant que la personne n'a pas accepté : les hooks n'écrivent rien, aucune fiche ni instantané du poste n'est gardé, les gardes mémoire sont arrêtés. Au début d'une nouvelle session, une ligne lui demande son accord et dit ce qui serait écrit et où. L'accord ou le refus est gardé dans `telemetry-state/consent.json`, avec sa date et la version du plugin. Une installation antérieure à ce mécanisme redemande l'accord. Accepter fait aussi lire les sessions passées encore présentes sur le poste, y compris celles tenues en attendant la réponse ; seule la période entre un refus et un accord n'est jamais relevée. Refuser arrête tout relevé mais n'efface rien.
 
 ## Stockage et durée de conservation
 
@@ -56,8 +56,8 @@ Le plugin n'envoie rien hors du poste. `tests/no-network.test.mjs` vérifie à c
 
 ## Comment tout effacer
 
-1. « purge mes fiches » (`cli.mjs purge --yes`) : supprime fiches, page, `machine.json`, revues, exports et journaux des gardes. Réglages et accord sont gardés.
-2. « désinstalle la télémétrie et efface tout » (`cli.mjs uninstall --purge`) : supprime en plus les réglages et tout le dossier d'état, accord compris.
+1. « purge mes fiches » (`cli.mjs purge --yes`) : supprime fiches, page, `machine.json`, revues, exports, journal des refus du garde, journal et pics du veilleur, et vide la liste des journaux lus dans `index.json`. Restent les réglages, l'accord, et les fichiers de travail des gardes (réservations, arrêts et suspensions en cours, de courte durée).
+2. « désinstalle la télémétrie et efface tout » (`cli.mjs uninstall --purge`) : supprime en plus les réglages et tout le dossier d'état, accord compris. Seul reste le petit fichier `~/.brain-kit/telemetry-uninstalled.json`, qui empêche le plugin encore installé de rien reconstruire.
 3. `/plugin uninstall telemetry-brain-kit@telemetry-brain-kit`.
 
 Les journaux de session de Claude Code ne sont pas ceux du plugin : il ne les modifie ni ne les supprime.

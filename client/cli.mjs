@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { aggregate, sessionRows } from './lib/aggregate.mjs';
 import { listProcesses } from './guard/processes.mjs';
 import { bootstrap, isUninstalled, markUninstalled, reactivate } from './lib/bootstrap.mjs';
-import { hasConsent, readConsent, recordConsent } from './lib/consent.mjs';
+import { hasConsent, readConsent, recordConsent, recordingSettings } from './lib/consent.mjs';
 import { writeReport } from '../report/render.mjs';
 import { writeExport } from './lib/export.mjs';
 import { isMainModule, readJson, sleepSync, statSafe } from './lib/fsx.mjs';
@@ -237,7 +237,7 @@ const commands = {
     if (refuseIfUnreadable()) return;
     const settings = saveSettings({ ...loadSettings(), enabled: true });
     bootstrap();
-    await watcher(m => m.ensureWatcher(settings));
+    if (hasConsent()) await watcher(m => m.ensureWatcher(settings));
     out('Télémétrie reprise : les prochaines sessions auront leur fiche.');
   },
 
@@ -261,7 +261,8 @@ const commands = {
       if (flags.no) await watcher(m => m.stopWatcher());
     }
     if (flags.json) return json({ ...consent, file: consentFile() });
-    if (flags.yes) return out(`Accord enregistré. Une fiche sera écrite pour chaque session dans ${cardsDir()}, et rien ne sort de ce poste. Pour retirer cet accord : consent --no.`);
+    const excerpts = loadSettings().prompt_excerpts === 'short' ? ', avec de courts extraits masqués de vos prompts (réglage prompt_excerpts)' : '';
+    if (flags.yes) return out(`Accord enregistré. Une fiche sera écrite pour chaque session dans ${cardsDir()}${excerpts}, et rien ne sort de ce poste. Pour retirer cet accord : consent --no.`);
     if (flags.no) return out("Refus enregistré : plus rien n'est relevé et les gardes mémoire sont arrêtés. Les fiches déjà écrites restent sur le poste : « purge mes fiches » pour les effacer.");
     out(consentLine(consent));
   },
@@ -330,11 +331,13 @@ const commands = {
 
   async machine({ flags }) {
     bootstrap();
-    json(flags.fresh ? await collectMachineSnapshot() : await refreshMachineSnapshot({ maxAgeHours: 24 }));
+    // Without consent the snapshot is shown, never kept.
+    json(flags.fresh || !hasConsent() ? await collectMachineSnapshot() : await refreshMachineSnapshot({ maxAgeHours: 24 }));
   },
 
   async watcher({ positional }) {
-    const { settings } = bootstrap();
+    bootstrap();
+    const settings = recordingSettings();
     const action = positional[0] || 'status';
     if (action === 'stop') return json({ stopped: Boolean(await watcher(m => m.stopWatcher())) });
     if (action === 'start') await watcher(m => m.ensureWatcher(settings));

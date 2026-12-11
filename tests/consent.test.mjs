@@ -63,6 +63,7 @@ test('a new install records nothing, writes nothing, and asks once at the start 
   assert.match(notice.systemMessage, /attend votre accord/);
   assert.ok(notice.systemMessage.includes(join(sandbox.kitDir, 'telemetry')));
   assert.match(notice.systemMessage, /accepte la télémétrie/);
+  assert.match(notice.systemMessage, /sans texte de prompt/);
   assert.ok(!notice.systemMessage.includes('\n'));
   assert.match(notice.hookSpecificOutput.additionalContext, /Ne réponds pas à sa place/);
   assert.equal(guard, '');
@@ -81,11 +82,18 @@ test('an install that holds data but no recorded answer is asked again and recor
   writeSession('session-consent-0010');
   cli('status');
   assert.ok(existsSync(cardOf('session-consent-0010')));
+  cli('settings', 'set', 'prompt_excerpts', 'short');
   rmSync(join(sandbox.stateDir, 'consent.json'));
+  rmSync(join(sandbox.kitDir, 'telemetry', 'machine.json'), { force: true });
 
   const transcript = writeSession('session-consent-0011', new Date(Date.now() - 600 * 1000).toISOString());
   const [start] = holdSession('session-consent-0011', transcript);
   assert.match(JSON.parse(start).systemMessage, /attend votre accord/);
+  assert.match(JSON.parse(start).systemMessage, /avec de courts extraits masqués de vos prompts/);
+
+  assert.equal(JSON.parse(cli('machine')).schema, 1);
+  assert.equal(existsSync(join(sandbox.kitDir, 'telemetry', 'machine.json')), false);
+  assert.equal(JSON.parse(cli('watcher', 'status')).wanted, false);
 
   const status = cli('status');
   assert.match(status, /Télémétrie locale : en attente de votre accord/);
