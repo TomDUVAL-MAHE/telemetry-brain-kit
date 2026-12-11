@@ -119,6 +119,17 @@ test('a 0.1 install that had excerpts off is marked and masked, and its setting 
   assert.ok(!read(telemetry('reviews', '2026-11-30.md')).includes(CLEAR));
 });
 
+test('a migration cut short after the reset still says it at the next run', () => {
+  const cardFile = installV01();
+  writeJson(markerFile(), { version: 1, 'v0.2': { pending: true, excerpts_reset: true } });
+  writeJson(settingsFile(), { ...readJson(settingsFile()), prompt_excerpts: 'none' });
+  assert.match(JSON.parse(startup()).systemMessage, /repassés à aucun extrait/);
+  const step = readJson(markerFile())['v0.2'];
+  assert.equal(step.pending, undefined);
+  assert.equal(step.excerpts_reset, true);
+  assert.ok(!read(cardFile).includes(CLEAR));
+});
+
 test('a fresh install is marked when its settings are first written, and an unreadable file waits', () => {
   startup();
   assert.equal(existsSync(sandbox.kitDir), false);

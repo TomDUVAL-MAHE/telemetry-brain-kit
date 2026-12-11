@@ -58,11 +58,15 @@ function resetExcerpts(raw) {
 export function migrate({ now = Date.now() } = {}) {
   if (!statSafe(settingsFile())) return null;
   const done = readMigrations();
-  if (done[STEP]) return null;
+  if (done[STEP] && !done[STEP].pending) return null;
   const raw = readJson(settingsFile(), undefined);
   if (!isPlainObject(raw)) return null;
-  const excerptsReset = raw.prompt_excerpts === 'short';
-  if (excerptsReset) resetExcerpts(raw);
+  // The reset is noted before it is made: a run cut short still lets the consent line say it.
+  const excerptsReset = raw.prompt_excerpts === 'short' || Boolean(done[STEP]?.excerpts_reset);
+  if (raw.prompt_excerpts === 'short') {
+    writeJson(migrationsFile(), { ...done, [STEP]: { pending: true, excerpts_reset: true } });
+    resetExcerpts(raw);
+  }
   const base = cardsDir();
   const cards = redactStoredText({ base });
   const reviews = maskReviews(base);
