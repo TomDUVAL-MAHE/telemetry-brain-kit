@@ -37,7 +37,7 @@ At the end of every session, right after the session card is written, and at eve
 | `first_seen`, `last_seen` | ISO date or null | Time of the oldest and of the newest dated correction in `refs`. |
 | `confidence` | number | Between `0.3` and `0.9`, two decimals. See Confidence. |
 | `scope` | string | `global` when the corrections come from two distinct git repositories or more (two distinct `repo` values in `refs`), `project` otherwise. Folders outside git, and references with no `repo`, never make an instinct global. Before version 0.2.0 two distinct projects of any kind did. |
-| `project` | string or null | The project when every correction comes from one project, `null` otherwise: always when `scope` is `global`, and when a `project` instinct comes from several folders outside git. |
+| `project` | string or null | The project when every correction comes from one project, `null` otherwise: always when `scope` is `global`, and when a `project` instinct comes from more than one project that is not a distinct git repository (several folders outside git, a repository and a folder outside git, or references with no `repo`). |
 | `projects` | array of strings | Every distinct project in `refs`, sorted. |
 | `sample` | string or null | Only when `excerpts_kept` is `true`: the first 120 characters of one correction of the group, masked. `null` otherwise. |
 | `decided_at` | ISO date or null | When the person accepted or rejected the instinct. `null` while it is `candidate` or `proposed`. |

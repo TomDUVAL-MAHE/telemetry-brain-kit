@@ -43,7 +43,7 @@ test('a hook error is journaled masked and short, and nothing is journaled witho
   const [entry] = readHookErrors(0);
   assert.equal(entry.event, 'SessionEnd');
   assert.equal(entry.code, 'EACCES');
-  assert.ok(entry.message.startsWith('cannot open ~/notes with token=[secret]'), entry.message);
+  assert.match(entry.message, /^cannot open ~[\\/]notes with token=\[secret\]/);
   assert.ok(entry.message.length <= 200);
   assert.ok(!readFileSync(hookErrorsFile(), 'utf8').includes(sandbox.home));
 
