@@ -105,3 +105,54 @@ test('mot de passe, mdp and password stay masked whatever the value', () => {
   assert.equal(redact('mdp : abc'), 'mdp : [secret]');
   assert.equal(redact('the password is short'), 'the password is [secret]');
 });
+
+test('a password, token or key said in an English sentence loses its value', () => {
+  assert.equal(redact('Password is: hunter2'), 'Password is: [secret]');
+  assert.equal(redact('The password is: hunter2 now'), 'The password is: [secret] now');
+  assert.equal(redact('my token is ghx9as8d7f6g5h4j'), 'my token is [secret]');
+  assert.equal(redact('the api key is a1b2c3d4e5f6'), 'the api key is [secret]');
+  assert.equal(redact('my key is AbC123xyz987'), 'my key is [secret]');
+  for (const plain of ['the key is missing', 'the token is expired', 'a monkey is 123456 here']) assert.equal(redact(plain), plain);
+});
+
+test('a password named with what it opens, or after a filler word, loses its value', () => {
+  assert.equal(redact('le mot de passe du wifi est Bonjour2024'), 'le mot de passe du wifi est [secret]');
+  assert.equal(redact("le mdp de la box c'est azerty, merci"), "le mdp de la box c'est [secret], merci");
+  assert.equal(redact("le mot de passe c'est bien hunter2"), "le mot de passe c'est bien [secret]");
+});
+
+test('more provider keys and pwd pairs become [secret]', () => {
+  // Made up, like every value of this file.
+  assert.equal(redact(`use sk_live_${'51HxYz'.repeat(4)} now`), 'use [secret] now');
+  assert.equal(redact(`sk_test_${'Ab1'.repeat(6)}`), '[secret]');
+  assert.equal(redact(`rk_live_${'Cd2'.repeat(6)}`), '[secret]');
+  assert.equal(redact(`AIza${'SyD-12345'.repeat(4)}`), '[secret]');
+  assert.equal(redact(`glpat-${'abcde12345'.repeat(2)}`), '[secret]');
+  assert.equal(redact('pwd=hunter2 et DB_PWD: s3cret'), 'pwd=[secret] et DB_PWD: [secret]');
+});
+
+test('a date or a file path after code, clé or jeton is not a secret', () => {
+  for (const plain of ['code: src/app/main.ts', 'code: 2024-12-11', 'le code est dans ./lib/v2/main.mjs', 'la clé : /etc/ssl/key1.pem']) {
+    assert.equal(redact(plain), plain);
+  }
+  assert.equal(redact('code: 1234'), 'code: [secret]');
+  assert.equal(redact('la clé : ab/cd+ef12=='), 'la clé : [secret]');
+});
+
+test('a home folder whose account name has spaces becomes ~ whole', () => {
+  assert.equal(redact('C:\\Users\\Jean Dupont\\x'), '~\\x');
+  assert.equal(redact('cd /Users/Jean Dupont/x'), 'cd ~/x');
+  assert.equal(redact('ls /home/Jean Paul Dupont/src'), 'ls ~/src');
+  assert.equal(redact('/Users/tom et /Users/bob/x'), '~ et ~/x');
+  assert.equal(redact('regarde /home/tom/projet'), 'regarde ~/projet');
+});
+
+test('every new form masks the same way twice', () => {
+  for (const text of [
+    'Password is: hunter2', 'my token is ghx9as8d7f6g5h4j', 'le mot de passe du wifi est Bonjour2024',
+    "le mot de passe c'est bien hunter2", 'pwd=hunter2', 'C:\\Users\\Jean Dupont\\x', 'code: src/app/main.ts',
+  ]) {
+    const once = redact(text);
+    assert.equal(redact(once), once, text);
+  }
+});
