@@ -212,8 +212,12 @@ L'essai sur un vrai poste Windows suit la liste [docs/windows-checklist.md](docs
 
 L'idée de départ, deux hooks et une fiche par session calculée sans modèle, vient d'un capteur écrit par un collègue pour un autre environnement, repris ici avec son accord et réécrit pour que rien ne quitte le poste. Merci à lui.
 
+## Usage en entreprise
+
+Le plugin est libre pour un usage personnel et non commercial. Dans une entreprise, il demande une licence commerciale, accordée par l'auteur quand il accompagne l'entreprise dans une mission. [COMMERCIAL.md](COMMERCIAL.md) dit ce qui est permis, ce qui ne l'est pas et comment le contacter.
+
 ## Licence
 
 [PolyForm Noncommercial 1.0.0](LICENSE). Copyright (c) 2026 Tom Duval-Mahé.
 
-L'usage est gratuit pour un usage non commercial. **L'usage par une entreprise demande l'accord écrit de l'auteur.**
+L'usage est gratuit pour un usage non commercial. **L'usage par une entreprise demande une licence commerciale, accordée par écrit par l'auteur : voir [COMMERCIAL.md](COMMERCIAL.md).**
