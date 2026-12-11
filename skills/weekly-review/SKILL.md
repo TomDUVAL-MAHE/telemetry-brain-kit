@@ -60,7 +60,7 @@ Tu aides la personne à améliorer sa façon de travailler avec l'assistant, à 
 
 6. Applique seulement celles que la personne accepte, une par une, en montrant ce que tu écris. Un skill se relit avec elle avant d'être enregistré.
 
-7. Écris la note de revue dans `review_file` (Markdown, en français) : la période, les totaux, chaque proposition et chaque règle avec « acceptée », « refusée » ou « plus tard ». Aucun texte de prompt recopié, ni ce que tu as lu dans les journaux.
+7. Écris la note de revue dans `review_file` (Markdown, en français) : la période, les totaux, une ligne de coût estimé (`summary.totals.cost_usd` en dollars, « inconnu » s'il est nul, « + inconnu » si `cost_unpriced_tokens` dépasse 0, suivi de « estimation au tarif API, pas une facture »), chaque proposition et chaque règle avec « acceptée », « refusée » ou « plus tard ». Aucun texte de prompt recopié, ni ce que tu as lu dans les journaux.
 
 8. Marque la revue comme faite, pour que le rappel reparte pour une semaine :
 

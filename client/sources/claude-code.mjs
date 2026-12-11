@@ -67,6 +67,7 @@ function countersOf(u) {
     output: n(u && u.output_tokens),
     cache_read: n(u && u.cache_read_input_tokens),
     cache_creation: n(u && u.cache_creation_input_tokens),
+    cache_creation_1h: n(u && u.cache_creation && u.cache_creation.ephemeral_1h_input_tokens),
   };
 }
 
@@ -100,6 +101,7 @@ function maxUsage(a, b) {
     output: Math.max(a.output, b.output),
     cache_read: Math.max(a.cache_read, b.cache_read),
     cache_creation: Math.max(a.cache_creation, b.cache_creation),
+    cache_creation_1h: Math.max(a.cache_creation_1h, b.cache_creation_1h),
   };
 }
 
@@ -265,7 +267,7 @@ function listFilesDeep(dir, predicate, out = []) {
 }
 
 function emptyTokens() {
-  return { input: 0, output: 0, cache_read: 0, cache_creation: 0 };
+  return { input: 0, output: 0, cache_read: 0, cache_creation: 0, cache_creation_1h: 0 };
 }
 
 function addTokens(target, usage) {
@@ -273,6 +275,7 @@ function addTokens(target, usage) {
   target.output += usage.output;
   target.cache_read += usage.cache_read;
   target.cache_creation += usage.cache_creation;
+  target.cache_creation_1h += usage.cache_creation_1h;
 }
 
 // Subagents write their own logs next to the parent log. The scan stops at `budgetMs` and
@@ -281,7 +284,7 @@ function readSubagents(sessionDir, budgetMs) {
   const files = listFilesDeep(join(sessionDir, 'subagents'), name => name.endsWith('.jsonl')).sort();
   const summary = {
     transcripts: files.length, scanned: 0, partial: false, responses: 0,
-    tokens: emptyTokens(), tools_total: 0, tool_errors: 0, by_type: {},
+    tokens: emptyTokens(), by_model: {}, tools_total: 0, tool_errors: 0, by_type: {},
   };
   if (!files.length) return summary;
   const started = Date.now();
@@ -299,7 +302,13 @@ function readSubagents(sessionDir, budgetMs) {
         if (event.kind === 'response') {
           summary.responses++;
           addTokens(summary.tokens, event.usage);
-          if (event.helper) addTokens(summary.tokens, event.helper.usage);
+          const model = (summary.by_model[event.model] ||= { ...emptyTokens(), responses: 0 });
+          addTokens(model, event.usage);
+          model.responses++;
+          if (event.helper) {
+            addTokens(summary.tokens, event.helper.usage);
+            addTokens((summary.by_model[event.helper.model] ||= { ...emptyTokens(), responses: 0 }), event.helper.usage);
+          }
         } else if (event.kind === 'tool_call') summary.tools_total++;
         else if (event.kind === 'tool_result' && event.error && !(event.permission && !event.permission.accepted)) summary.tool_errors++;
       }

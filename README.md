@@ -46,7 +46,7 @@ Une fiche par session, calculée sans aucun appel à un modèle, à partir des j
 | Échanges | Nombre de prompts écrits, de réponses, d'interruptions, longueur des prompts |
 | Façon de discuter | Corrections (avec leur heure et leur genre de formulation), reformulations, validations, premier prompt avec ou sans critère de vérification. En texte, seulement si vous le demandez : le début du premier prompt de chaque session, et le début des prompts de correction ou de reformulation |
 | Outils | Appels et erreurs par outil, par connecteur MCP, refus de permission, skills lancés, sous-agents |
-| Consommation | Tokens par modèle, part relue depuis le cache, taille du contexte, compactions |
+| Consommation | Tokens par modèle, part relue depuis le cache, taille du contexte, compactions. Le coût en dollars est calculé à la lecture, voir plus bas |
 | Second cerveau | Lectures et écritures dans le cerveau, captures, fin de journée faite ou non |
 | Projet | Dossier de travail (son chemin, avec votre dossier personnel remplacé par `~`), branche git |
 | Poste | Système, versions des outils, configurations d'IA présentes (leurs noms seulement), mémoire |
@@ -61,6 +61,7 @@ Par défaut, aucun texte de prompt n'est gardé. Pour garder des extraits courts
 |---|---|
 | Les fiches, les corrections récurrentes et la page de lecture | `<votre cerveau>/system/telemetry/` si un second cerveau est installé, sinon `~/.brain-kit/telemetry/` |
 | Les réglages, lisibles et modifiables à la main | `~/.brain-kit/telemetry-settings.json` |
+| Vos prix, si vous corrigez ceux livrés avec le plugin | `~/.brain-kit/telemetry-prices.json` |
 | L'état interne (index, journaux des gardes, votre accord) | `~/.brain-kit/telemetry-state/` |
 
 Dans un second cerveau, le dossier `system/telemetry/` est ignoré par git : les fiches ne partent pas avec vos notes.
@@ -71,6 +72,10 @@ Pour un délégué à la protection des données ou un responsable informatique,
 
 - **La page de lecture** : `index.html` dans le dossier des fiches. Un seul fichier, sans ressource distante, régénéré à chaque fin de session. Dites « ouvre ma page d'usage ».
 - **Dans la conversation** : « mon usage », ou `/telemetry-brain-kit:my-usage`.
+
+### Le coût estimé
+
+La page, « mon usage », la revue et l'export donnent un coût en dollars : par session, par jour, par projet et par modèle. **C'est une estimation au tarif public de l'API Anthropic, pas une facture** : avec un abonnement, vous ne payez pas ça. Les prix par million de tokens (entrée, sortie, lecture et écriture du cache) sont dans `client/prices.json`, avec la date de leur relevé (11 décembre 2026). Un modèle sans prix connu donne un coût « inconnu », jamais zéro ; un total qui en contient le signale (« + inconnu »). Pour corriger ou ajouter un prix, copiez ce fichier dans `~/.brain-kit/telemetry-prices.json` et modifiez la copie : elle passe avant les prix livrés, modèle par modèle.
 
 ## La revue de la semaine
 

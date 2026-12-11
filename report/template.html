@@ -96,6 +96,7 @@ dd { margin: 0; overflow-wrap: anywhere; }
   var nf = new Intl.NumberFormat('fr-FR');
   var FAMILIES = { already_said: 'Déjà dit', misunderstood: 'Mal compris', not_what_i_asked: 'Pas ce qui était demandé', still_failing: 'Toujours en échec', undo: 'Retour en arrière', wrong: "C'est faux", flat_no: 'Non, tout court' };
   var nf1 = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
+  var nf2 = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   function el(tag, attrs, children) {
     var node = document.createElement(tag);
@@ -114,6 +115,12 @@ dd { margin: 0; overflow-wrap: anywhere; }
     if (n >= 1e6) return nf1.format(n / 1e6) + ' M';
     if (n >= 1e4) return nf1.format(n / 1e3) + ' k';
     return num(n);
+  }
+  // A cost without a price is unknown, never zero; a sum that leaves tokens out says so.
+  function money(usd, unpriced) {
+    if (usd === null || usd === undefined) return 'inconnu';
+    var text = usd > 0 && usd < 0.01 ? '< 0,01 $' : (usd >= 1000 ? num(usd) : nf2.format(usd)) + ' $';
+    return unpriced ? text + ' + inconnu' : text;
   }
   function pct(n) { return nf1.format(n || 0) + ' %'; }
   function minutes(n) {
@@ -216,6 +223,7 @@ dd { margin: 0; overflow-wrap: anywhere; }
       tile('Temps actif', minutes(t.active_min), 'attente : ' + minutes(t.wait_min)),
       tile('Prompts écrits', num(t.human_prompts), count(t.responses, 'réponse', 'réponses') + " de l'assistant"),
       tile('Tokens', compact(t.tokens.total_with_subagents), 'sous-agents compris'),
+      tile('Coût estimé', money(t.cost_usd, t.cost_unpriced_tokens), 'au tarif API, pas une facture'),
       tile('Contexte relu du cache', pct(t.cache_share_pct), 'plus haut, moins cher'),
       tile("Erreurs d'outils", pct(t.tool_error_rate_pct), num(t.tool_errors) + ' sur ' + num(t.tools) + ' appels'),
       tile('Corrections', num(s.conversation.corrections), pct(s.conversation.corrections_per_100_prompts).replace(' %', '') + ' pour 100 prompts'),
@@ -233,9 +241,21 @@ dd { margin: 0; overflow-wrap: anywhere; }
       ]));
 
       app.appendChild(section('Où va mon temps', null, [el('div', { class: 'grid two' }, [
-        barList('Temps actif par projet', s.by_project.map(function (p) { return { name: p.label, value: p.active_min, extra: count(p.sessions, 'session', 'sessions') }; }), minutes, 'Aucun projet relevé.'),
-        barList('Tokens par modèle', s.by_model.map(function (m) { return { name: m.model, value: m.total, extra: count(m.responses, 'réponse', 'réponses') }; }), compact, 'Aucun modèle relevé.')
+        barList('Temps actif par projet', s.by_project.map(function (p) { return { name: p.label, value: p.active_min, extra: count(p.sessions, 'session', 'sessions') + ' · ' + money(p.cost_usd, p.cost_unpriced_tokens) }; }), minutes, 'Aucun projet relevé.'),
+        barList('Tokens par modèle', s.by_model.map(function (m) { return { name: m.model, value: m.total, extra: count(m.responses, 'réponse', 'réponses') + ' · ' + money(m.cost_usd, m.cost_unpriced_tokens) }; }), compact, 'Aucun modèle relevé.')
       ])]));
+
+      var c = s.cost;
+      var costNotes = [c.note + ' Tarifs publics relevés le ' + (c.checked_at ? fullDay(c.checked_at) : '?') + ', modifiables dans ' + c.prices_file + '.'];
+      if (c.prices_override === 'unreadable') costNotes.push('Ce fichier de prix est illisible : les prix livrés avec le plugin sont utilisés.');
+      if (c.unpriced_models.length) costNotes.push('Sans prix, donc « inconnu » : ' + c.unpriced_models.join(', ') + '.');
+      app.appendChild(section('Mon coût estimé', "Ce que ces tokens coûteraient au tarif de l'API. Avec un abonnement, la facture n'est pas celle-là.", [
+        el('div', { class: 'grid two' }, [
+          dayChart('Coût estimé par jour ($)', s.by_day, 'cost_usd', money, function (d) { return [fullDay(d.date), money(d.cost_usd, d.cost_unpriced_tokens), count(d.sessions, 'session', 'sessions')]; }),
+          barList('Coût estimé par modèle', s.by_model.filter(function (m) { return m.cost_usd !== null; }).sort(function (a, b) { return b.cost_usd - a.cost_usd; }).map(function (m) { return { name: m.model, value: m.cost_usd, extra: m.cost_unpriced_tokens ? '+ inconnu' : '' }; }), money, 'Aucun modèle avec un prix sur la période.')
+        ]),
+        el('p', { class: 'note', text: costNotes.join(' ') })
+      ]));
 
       app.appendChild(section('Mes outils', "Un outil qui échoue souvent coûte des tours pour rien : c'est un bon candidat pour une règle ou un réglage.", [el('div', { class: 'grid two' }, [
         el('div', { class: 'card' }, [el('h3', { text: 'Outils les plus appelés' }), s.tools.length ? table(
@@ -294,8 +314,8 @@ dd { margin: 0; overflow-wrap: anywhere; }
       ])]));
 
       app.appendChild(section('Mes sessions', 'Les plus récentes de la période.', [el('div', { class: 'card' }, [table(
-        [{ t: 'Jour' }, { t: 'Projet' }, { t: 'Actif', n: 1 }, { t: 'Prompts', n: 1 }, { t: 'Réponses', n: 1 }, { t: 'Outils', n: 1 }, { t: 'Erreurs', n: 1 }, { t: 'Tokens', n: 1 }, { t: 'Cache', n: 1 }, { t: 'Contexte', n: 1 }, { t: 'Sujet', s: 1 }],
-        view.sessions.map(function (r) { return [fullDay(r.date), r.project, minutes(r.active_min), num(r.human_prompts), num(r.responses), num(r.tools), num(r.tool_errors), compact(r.tokens_total), pct(r.cache_share_pct), compact(r.context_end), r.subject || '']; }))])]));
+        [{ t: 'Jour' }, { t: 'Projet' }, { t: 'Actif', n: 1 }, { t: 'Prompts', n: 1 }, { t: 'Réponses', n: 1 }, { t: 'Outils', n: 1 }, { t: 'Erreurs', n: 1 }, { t: 'Tokens', n: 1 }, { t: 'Coût estimé', n: 1 }, { t: 'Cache', n: 1 }, { t: 'Contexte', n: 1 }, { t: 'Sujet', s: 1 }],
+        view.sessions.map(function (r) { return [fullDay(r.date), r.project, minutes(r.active_min), num(r.human_prompts), num(r.responses), num(r.tools), num(r.tool_errors), compact(r.tokens_total), money(r.cost_usd, r.cost_unpriced_tokens), pct(r.cache_share_pct), compact(r.context_end), r.subject || '']; }))])]));
     }
 
     var m = DATA.machine;

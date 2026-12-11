@@ -17,7 +17,7 @@ Il lit les journaux de session que Claude Code écrit déjà sur le poste et en 
 | `conversation` | Nombre de corrections, reformulations, validations ; l'horodatage et le genre de formulation de chaque correction (50 au plus) ; le premier prompt contient-il un critère de vérification. Texte : rien par défaut (voir plus bas) |
 | `tools`, `permissions` | Appels et erreurs par outil et par connecteur MCP, autorisations accordées ou refusées et par qui |
 | `skills`, `subagents` | Skills et commandes lancés, sous-agents et leur consommation |
-| `tokens`, `context` | Tokens par modèle, part relue depuis le cache, taille du contexte, compactions |
+| `tokens`, `context` | Tokens par modèle, dont l'écriture de cache à une heure, part relue depuis le cache, taille du contexte, compactions. Aucun prix : le coût estimé est calculé à la lecture, à partir du fichier de prix, et n'est qu'une estimation au tarif de l'API, pas une facture |
 | `brain` | Lectures et écritures dans le second cerveau, chemins relatifs au cerveau (30 au plus) |
 | `commands`, `lineage`, `memory` | Nombre de commandes shell et de commandes lourdes, sessions parentes, pic mémoire du dossier |
 
@@ -47,6 +47,7 @@ Rien n'est relevé tant que la personne n'a pas accepté : les hooks n'écrivent
 |---|---|
 | Fiches, `instincts.json`, page de lecture, `machine.json`, revues, exports | `<cerveau>/system/telemetry/` (ignoré par git), sinon `~/.brain-kit/telemetry/` |
 | Réglages | `~/.brain-kit/telemetry-settings.json` |
+| Prix par modèle choisis par la personne, s'il y en a | `~/.brain-kit/telemetry-prices.json` |
 | État, accord, journaux des gardes, erreurs des hooks | `~/.brain-kit/telemetry-state/` |
 
 Les fiches de plus de 180 jours sont supprimées (`retention_days`, `0` pour tout garder) ; une correction récurrente encore ouverte perd les références des fiches supprimées, et disparaît quand il ne lui en reste aucune ; une correction acceptée ou refusée garde ses références et ne part qu'avec une purge. Les revues et les exports restent jusqu'à une purge. Les hooks consignent leurs propres erreurs dans `telemetry-state/hook-errors.jsonl` (date, événement, code, message masqué de 200 caractères au plus) ; au-delà de 64 Ko le journal devient `hook-errors.1.jsonl` et l'ancien est remplacé, deux fichiers au plus. `telemetry-state/hooks-seen.json` garde seulement l'heure du dernier passage de chaque événement de hook, pour que `doctor` signale un hook muet.

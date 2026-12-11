@@ -312,7 +312,7 @@ test('reads the context size from the last pass and counts the helper model apar
   assert.equal(card.context.end_tokens, 230);
   assert.equal(card.context.peak_tokens, 230);
   assert.equal(card.tokens.by_model['claude-test-1'].output, 40);
-  assert.deepEqual(card.tokens.by_model['claude-helper-1'], { input: 5, output: 6, cache_read: 7, cache_creation: 0, responses: 0 });
+  assert.deepEqual(card.tokens.by_model['claude-helper-1'], { input: 5, output: 6, cache_read: 7, cache_creation: 0, cache_creation_1h: 0, responses: 0 });
   assert.equal(card.tokens.total, 470 + 18);
 });
 

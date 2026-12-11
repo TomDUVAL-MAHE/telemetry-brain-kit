@@ -26,6 +26,11 @@ export function settingsFile() {
   return join(kitDir(), 'telemetry-settings.json');
 }
 
+// The person's own prices, read before the ones shipped with the plugin.
+export function pricesFile() {
+  return join(kitDir(), 'telemetry-prices.json');
+}
+
 // Left behind by a clean uninstall: while it exists, hooks do nothing, so a plugin that is
 // still installed cannot quietly rebuild what the person asked to remove.
 export function uninstalledFile() {

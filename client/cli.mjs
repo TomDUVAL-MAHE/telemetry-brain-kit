@@ -16,6 +16,7 @@ import { HOOK_ERRORS_WINDOW_DAYS, HOOK_SILENT_DAYS, readHookErrors, silentHooks,
 import { decideInstinct, readInstincts, scrubInstinctText, updateInstincts } from './lib/instincts.mjs';
 import { collectMachineSnapshot, installedSkills, refreshMachineSnapshot } from './lib/machine.mjs';
 import { migrate } from './lib/migrate.mjs';
+import { loadPrices } from './lib/prices.mjs';
 import {
   brainPath, cardsDir, claudeProjectsDir, consentFile, contractFile, instinctsFile, kitDir, machineFile, reportFile, settingsFile, stateDir,
 } from './lib/paths.mjs';
@@ -209,12 +210,13 @@ const commands = {
     await refresh(settings);
     const window = windowOf(flags, 7);
     const cards = readCards({ since: window.since, until: window.until });
+    const prices = loadPrices();
     json({
       enabled: settings.enabled,
       consent: readConsent().status,
       report: reportFile(),
-      summary: aggregate(cards, window),
-      sessions: sessionRows(cards, Number(flags.sessions) || 20),
+      summary: aggregate(cards, { ...window, prices }),
+      sessions: sessionRows(cards, Number(flags.sessions) || 20, prices),
       machine: readJson(machineFile(), null),
     });
   },
@@ -248,7 +250,7 @@ const commands = {
         guardRefusals: readGuardLog(join(stateDir(), 'guard-log.jsonl'), Date.now() - window.days * DAY_MS),
         window,
       }),
-      summary: aggregate(weekCards, window),
+      summary: aggregate(weekCards, { ...window, prices: loadPrices() }),
       last_review: index.last_review,
       reviews_folder: join(cardsDir(), 'reviews'),
       review_file: join(cardsDir(), 'reviews', `${localDate()}.md`),

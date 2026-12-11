@@ -18,7 +18,7 @@ Tu montres à la personne ce que le plugin telemetry-brain-kit a relevé sur son
    La commande met d'abord les fiches à jour, puis rend un JSON : `summary` (les totaux et les répartitions), `sessions` (les sessions récentes), `machine` (le poste), `report` (le chemin de la page de lecture), `enabled`.
 
 2. Réponds en français, court, dans cet ordre :
-   - une ligne de synthèse : sessions, temps actif, prompts écrits, tokens ;
+   - une ligne de synthèse : sessions, temps actif, prompts écrits, tokens, coût estimé (`summary.totals.cost_usd`, en dollars), en disant que c'est une estimation au tarif API, pas une facture : un abonnement ne coûte pas ça. `null` se dit « inconnu » ; si `cost_unpriced_tokens` dépasse 0, ajoute que des modèles sans prix (`summary.cost.unpriced_models`) n'y sont pas ;
    - trois à cinq faits utiles, chacun avec son chiffre : part du contexte relu du cache, taux d'erreur des outils, corrections pour 100 prompts, plus gros contexte, projets ou outils qui pèsent le plus ;
    - un seul point qui mérite l'attention, s'il y en a un, et pourquoi ;
    - le chemin de la page de lecture, et la proposition de l'ouvrir.

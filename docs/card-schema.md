@@ -82,11 +82,19 @@ Harness text (reminders, skill bodies, compaction summaries, slash commands) is 
 
 ## `subagents`
 
-`launched` and `by_type` come from the parent conversation. `transcripts`, `scanned`, `responses`, `tokens`, `tools_total`, `tool_errors` come from the subagents' own logs and are never mixed into the parent's counts.
+`launched` and `by_type` come from the parent conversation. `transcripts`, `scanned`, `responses`, `tokens`, `tools_total`, `tool_errors` come from the subagents' own logs and are never mixed into the parent's counts. `tokens.by_model` splits the subagents' tokens by model, with the same counters as the main `tokens.by_model` (since 0.2.0: an older card has no split, and the cost of its subagents is unknown).
 
 ## `tokens`
 
 `input`, `output`, `cache_read`, `cache_creation`, `total`, for the main conversation; `by_model` with the same counters plus `responses`; `cache_share_pct`: share of the prompt side read from the cache; `total_with_subagents`.
+
+`cache_creation_1h` (since 0.2.0, also in each `by_model` entry and in `subagents.tokens`) is the part of `cache_creation` written to the one-hour cache, which costs more than the five-minute one. It is a subset: no total adds it.
+
+## Cost
+
+A card holds no price. The cost is computed when the cards are read (`client/lib/aggregate.mjs`), from the price file: `client/prices.json` ships with the plugin, and `~/.brain-kit/telemetry-prices.json`, in the same format, wins model by model. Prices are dollars per million tokens: `input`, `output`, `cache_read`, `cache_write` (five-minute cache) and `cache_write_1h` (one-hour cache, the five-minute price when empty). A model matches by its exact name or by its name without a trailing date (`claude-haiku-4-5-20251001` takes `claude-haiku-4-5`), never by prefix. A model without all four prices is unpriced.
+
+The aggregate gives `cost_usd` and `cost_unpriced_tokens` in `totals`, in each `by_day`, `by_project` and `by_model` entry, and in each session row. `cost_usd` sums what has a price; it is `null` when nothing had one, and `cost_unpriced_tokens` above 0 says the figure leaves those tokens out. `cost` gives the note, the date the prices were checked, their source and `unpriced_models`. It is an estimate at public API rates, not an invoice: a subscription does not cost that. Since 0.2.0, `by_model` in the aggregate also counts the subagents' tokens.
 
 When a response called a server-side helper model, the helper's usage is added under its own model name.
 

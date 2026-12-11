@@ -5,10 +5,19 @@ import { join } from 'node:path';
 import { aggregate } from './aggregate.mjs';
 import { writeJson, writeText } from './fsx.mjs';
 import { cardsDir } from './paths.mjs';
+import { loadPrices } from './prices.mjs';
 
 export const EXPORT_SCHEMA = 1;
 
 const fr = n => new Intl.NumberFormat('fr-FR').format(Math.round(n));
+
+const money = usd => `${new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(usd)} $`;
+
+function costLine(totals, cost) {
+  const known = totals.cost_usd === null ? 'inconnu' : money(totals.cost_usd);
+  const left = totals.cost_unpriced_tokens ? `, sans ${fr(totals.cost_unpriced_tokens)} tokens de modèles sans prix (${cost.unpriced_models.join(', ')})` : '';
+  return `- Coût estimé : ${known}${left}. ${cost.note} Prix relevés le ${cost.checked_at || '?'}.`;
+}
 
 const sum = (rows, key) => rows.reduce((total, row) => total + (row[key] || 0), 0);
 
@@ -21,8 +30,8 @@ function builtInTools(tools) {
   return kept;
 }
 
-export function buildExport(cards, { since, until, now = Date.now() } = {}) {
-  const summary = aggregate(cards, { since, until });
+export function buildExport(cards, { since, until, now = Date.now(), prices = loadPrices() } = {}) {
+  const summary = aggregate(cards, { since, until, prices });
   return {
     schema: EXPORT_SCHEMA,
     kind: 'telemetry-brain-kit-export',
@@ -32,6 +41,7 @@ export function buildExport(cards, { since, until, now = Date.now() } = {}) {
     totals: summary.totals,
     by_day: summary.by_day,
     by_model: summary.by_model,
+    cost: { note: summary.cost.note, checked_at: summary.cost.checked_at, source: summary.cost.source, unpriced_models: summary.cost.unpriced_models },
     tools: builtInTools(summary.tools),
     mcp: { servers: summary.mcp.length, calls: sum(summary.mcp, 'calls'), errors: sum(summary.mcp, 'errors') },
     skills: { distinct: summary.skills.launched.length, launches: sum(summary.skills.launched, 'count') },
@@ -62,6 +72,7 @@ export function exportMarkdown(data) {
     `- Outils : ${fr(t.tools)} appels, ${String(t.tool_error_rate_pct).replace('.', ',')} % d'erreurs.`,
     `- Tokens : ${fr(t.tokens.total_with_subagents)}, dont ${String(t.cache_share_pct).replace('.', ',')} % du contexte relu depuis le cache.`,
     `- Compactions : ${fr(t.compactions)}. Sous-agents lancés : ${fr(t.subagents_launched)}.`,
+    costLine(t, data.cost),
     '',
     '## Façon de discuter',
     '',
@@ -71,7 +82,7 @@ export function exportMarkdown(data) {
     '',
     '## Modèles',
     '',
-    ...data.by_model.map(m => `- ${m.model} : ${fr(m.total)} tokens, ${fr(m.responses)} réponses.`),
+    ...data.by_model.map(m => `- ${m.model} : ${fr(m.total)} tokens, ${fr(m.responses)} réponses, coût estimé ${m.cost_usd === null ? 'inconnu' : money(m.cost_usd)}.`),
     '',
     '## Outils les plus appelés',
     '',

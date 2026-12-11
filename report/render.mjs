@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { aggregate, sessionRows } from '../client/lib/aggregate.mjs';
 import { readJson, writeText } from '../client/lib/fsx.mjs';
 import { readInstincts } from '../client/lib/instincts.mjs';
+import { loadPrices } from '../client/lib/prices.mjs';
 import { cardsDir, machineFile, reportFile, settingsFile, tildify } from '../client/lib/paths.mjs';
 import { loadSettings } from '../client/lib/settings.mjs';
 import { daysAgo, loadIndex, localDate, readCards } from '../client/lib/store.mjs';
@@ -43,12 +44,14 @@ export function buildReportData({ now = Date.now() } = {}) {
   const all = readCards();
   const until = localDate(now);
   const windows = {};
+  // The page names no remote address, not even the one the prices were read from.
+  const prices = { ...loadPrices(), source: null };
   for (const [name, days] of Object.entries(WINDOWS)) {
     const since = days ? daysAgo(days - 1, now) : null;
     const cards = since ? all.filter(card => card.time.date >= since && card.time.date <= until) : all;
     windows[name] = {
-      summary: aggregate(cards, since ? { since, until } : {}),
-      sessions: sessionRows(cards, 60),
+      summary: aggregate(cards, since ? { since, until, prices } : { prices }),
+      sessions: sessionRows(cards, 60, prices),
       excerpts: costliestCorrections(cards),
     };
   }

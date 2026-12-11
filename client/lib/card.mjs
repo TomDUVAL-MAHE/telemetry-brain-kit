@@ -71,8 +71,9 @@ function capNamedCounts(byName) {
   return out;
 }
 
+// `cache_creation_1h` is the part of `cache_creation` kept one hour: it is never added to a total.
 function emptyTokens() {
-  return { input: 0, output: 0, cache_read: 0, cache_creation: 0 };
+  return { input: 0, output: 0, cache_read: 0, cache_creation: 0, cache_creation_1h: 0 };
 }
 
 function addTokens(target, usage) {
@@ -80,6 +81,7 @@ function addTokens(target, usage) {
   target.output += usage.output;
   target.cache_read += usage.cache_read;
   target.cache_creation += usage.cache_creation;
+  target.cache_creation_1h += usage.cache_creation_1h || 0;
 }
 
 const totalTokens = t => t.input + t.output + t.cache_read + t.cache_creation;
@@ -368,7 +370,7 @@ export function buildCard(trace, context = {}) {
       transcripts: sub.transcripts,
       scanned: sub.scanned,
       responses: sub.responses,
-      tokens: { ...sub.tokens, total: totalTokens(sub.tokens) },
+      tokens: { ...emptyTokens(), ...sub.tokens, total: totalTokens(sub.tokens), by_model: sub.by_model || {} },
       tools_total: sub.tools_total,
       tool_errors: sub.tool_errors,
     },
