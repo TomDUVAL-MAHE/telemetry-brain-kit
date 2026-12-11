@@ -61,8 +61,10 @@ async function consentNotice(input) {
   const { loadSettings } = await import('./lib/settings.mjs');
   // An install from before consent existed may already be set to keep short excerpts.
   const text = loadSettings().prompt_excerpts === 'short' ? 'avec de courts extraits masqués de vos prompts' : 'sans texte de prompt';
+  const { excerptsWereReset } = await import('./lib/migrate.mjs');
+  const reset = excerptsWereReset() ? ' Vos réglages gardaient de courts extraits de prompts : ils sont repassés à aucun extrait, et le texte déjà gardé a été masqué.' : '';
   return {
-    systemMessage: `telemetry-brain-kit attend votre accord : s'il est donné, il écrira sur ce poste une fiche par session commencée après l'accord (durées, nombre de prompts, outils, tokens, ${text}) dans ${cardsDir()}, ne lira jamais les sessions tenues avant, et rien ne sortira du poste. Dites « accepte la télémétrie » ou « refuse la télémétrie ».`,
+    systemMessage: `telemetry-brain-kit attend votre accord : s'il est donné, il écrira sur ce poste une fiche par session commencée après l'accord (durées, nombre de prompts, outils, tokens, ${text}) dans ${cardsDir()}, ne lira jamais les sessions tenues avant, et rien ne sortira du poste.${reset} Dites « accepte la télémétrie » ou « refuse la télémétrie ».`,
     hookSpecificOutput: {
       hookEventName: 'SessionStart',
       additionalContext: "Télémétrie locale (telemetry-brain-kit) : la personne vient de voir une ligne qui lui demande son accord. Ne réponds pas à sa place : n'accepte et ne refuse qu'après sa réponse explicite, avec le skill telemetry (commande consent).",
@@ -108,6 +110,10 @@ async function onToolEvent(input) {
 export async function handle(input) {
   const { isUninstalled } = await import('./lib/bootstrap.mjs');
   if (isUninstalled()) return null;
+  try {
+    const { migrate } = await import('./lib/migrate.mjs');
+    migrate();
+  } catch { /* tried again at the next run */ }
   const { readConsent } = await import('./lib/consent.mjs');
   const consent = readConsent();
   if (consent.status !== 'accepted') {

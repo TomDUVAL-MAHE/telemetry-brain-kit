@@ -1,0 +1,79 @@
+// One-time changes for an install made by an older version. Version 0.1 kept short prompt
+// excerpts by default and masked nothing: at the first run of this version, short excerpts go
+// back to none and the text already on disk is masked. It runs even without consent, since it
+// only reduces what is kept and never reads a session log.
+
+import { readFileSync, readdirSync, utimesSync } from 'node:fs';
+import { join } from 'node:path';
+import { readJson, statSafe, writeJson, writeText } from './fsx.mjs';
+import { cardsDir, migrationsFile, reportFile, settingsFile } from './paths.mjs';
+import { writeReport } from '../../report/render.mjs';
+import { redact } from './redact.mjs';
+import { normalizeSettings } from './settings.mjs';
+import { redactStoredText } from './store.mjs';
+
+const STEP = 'v0.2';
+
+const isPlainObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+export function readMigrations() {
+  const saved = readJson(migrationsFile(), null);
+  return isPlainObject(saved) ? saved : { version: 1 };
+}
+
+function maskReviews(base) {
+  const dir = join(base, 'reviews');
+  let names;
+  try {
+    names = readdirSync(dir);
+  } catch {
+    return 0;
+  }
+  let masked = 0;
+  for (const name of names) {
+    if (!name.endsWith('.md')) continue;
+    const file = join(dir, name);
+    try {
+      const text = readFileSync(file, 'utf8');
+      const clean = redact(text);
+      if (clean === text) continue;
+      writeText(file, clean);
+      masked++;
+    } catch { /* an unreadable review is left as it is */ }
+  }
+  return masked;
+}
+
+// The settings are rewritten with their former date: an older edit, such as a pause made by
+// hand, keeps the date it was made.
+function resetExcerpts(raw) {
+  const before = statSafe(settingsFile());
+  writeJson(settingsFile(), normalizeSettings({ ...raw, prompt_excerpts: 'none' }));
+  if (before) utimesSync(settingsFile(), before.atime, before.mtime);
+}
+
+// Nothing to do on a machine with no settings file, and a settings file that cannot be read
+// is never rewritten: the step is tried again once it is repaired. The marker is written
+// last, so a step cut short runs again in full.
+export function migrate({ now = Date.now() } = {}) {
+  if (!statSafe(settingsFile())) return null;
+  const done = readMigrations();
+  if (done[STEP]) return null;
+  const raw = readJson(settingsFile(), undefined);
+  if (!isPlainObject(raw)) return null;
+  const excerptsReset = raw.prompt_excerpts === 'short';
+  if (excerptsReset) resetExcerpts(raw);
+  const base = cardsDir();
+  const cards = redactStoredText({ base });
+  const reviews = maskReviews(base);
+  const page = Boolean(statSafe(reportFile(base)));
+  if (page) writeReport();
+  const step = { at: new Date(now).toISOString(), excerpts_reset: excerptsReset, cards_masked: cards, reviews_masked: reviews, page_rewritten: page };
+  writeJson(migrationsFile(), { ...done, [STEP]: step });
+  return step;
+}
+
+// Said in the line that asks for consent, so the person learns that their former choice changed.
+export function excerptsWereReset() {
+  return Boolean(readMigrations()[STEP]?.excerpts_reset);
+}

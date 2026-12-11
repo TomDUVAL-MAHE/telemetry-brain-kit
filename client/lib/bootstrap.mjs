@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { readJson, statSafe, writeJson, writeText } from './fsx.mjs';
 import { cardsDir, contractFile, kitDir, sessionCardsDir, stateDir, uninstalledFile } from './paths.mjs';
 import { hasConsent } from './consent.mjs';
+import { migrate } from './migrate.mjs';
 import { ensureSettingsFile } from './settings.mjs';
 import { syncPauseState } from './store.mjs';
 
@@ -64,7 +65,11 @@ export function reactivate() {
 export function bootstrap() {
   mkdirSync(kitDir(), { recursive: true });
   mkdirSync(stateDir(), { recursive: true });
+  migrate();
   const settings = ensureSettingsFile();
+  // A settings file created just now is already in the new shape: marking it keeps a later
+  // choice of short excerpts from being undone.
+  migrate();
   syncPauseState(settings);
   const cards = cardsDir();
   mkdirSync(sessionCardsDir(cards), { recursive: true });

@@ -32,7 +32,7 @@ node <dossier du plugin>/client/cli.mjs consent --no     # refuser
 node <dossier du plugin>/client/cli.mjs consent --status # voir l'état (--json pour un script)
 ```
 
-L'accord est gardé avec sa date et la version du plugin. Une installation plus ancienne, qui relevait sans avoir demandé, redemande l'accord et ne relève plus rien d'ici là.
+L'accord est gardé avec sa date et la version du plugin. Une installation plus ancienne, qui relevait sans avoir demandé, redemande l'accord et ne relève plus rien d'ici là. À sa première exécution, cette version fait aussi deux changements, une seule fois et même sans accord, parce qu'ils ne font que réduire ce qui est gardé : des extraits courts réglés par la version 0.1 repassent à aucun extrait (la ligne qui demande l'accord le dit), et le texte déjà gardé dans les fiches, les revues de la semaine et la page de lecture est masqué.
 
 Le relevé commence à l'accord : seules les sessions commencées après lui ont une fiche. Les sessions tenues avant ne sont jamais lues, pas même celle où vous avez répondu.
 

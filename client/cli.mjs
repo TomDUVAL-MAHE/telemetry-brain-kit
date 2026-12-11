@@ -13,6 +13,7 @@ import { writeReport } from '../report/render.mjs';
 import { writeExport } from './lib/export.mjs';
 import { isMainModule, readJson, sleepSync, statSafe } from './lib/fsx.mjs';
 import { collectMachineSnapshot, installedSkills, refreshMachineSnapshot } from './lib/machine.mjs';
+import { migrate } from './lib/migrate.mjs';
 import {
   brainPath, cardsDir, claudeProjectsDir, consentFile, contractFile, kitDir, machineFile, reportFile, settingsFile, stateDir,
 } from './lib/paths.mjs';
@@ -403,6 +404,11 @@ export async function main(argv = process.argv.slice(2)) {
         index.purged_at = index.purged_at && index.purged_at > purgedAt ? index.purged_at : purgedAt;
       });
     }
+  }
+  if (!isUninstalled()) {
+    try {
+      migrate();
+    } catch { /* tried again at the next run */ }
   }
   await command({ positional: positional.slice(1), flags });
 }

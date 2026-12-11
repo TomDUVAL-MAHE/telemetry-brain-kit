@@ -40,6 +40,11 @@ export function consentFile() {
   return join(stateDir(), 'consent.json');
 }
 
+// One-time changes already made to an install from an older version.
+export function migrationsFile() {
+  return join(stateDir(), 'migrations.json');
+}
+
 export function claudeConfigDir() {
   return process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
 }
