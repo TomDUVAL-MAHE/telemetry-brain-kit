@@ -115,6 +115,8 @@ test('a card written before the subagents were split by model counts their token
   assert.equal(Math.round(spent.known_usd * 10000) / 10000, 0.0385);
   assert.equal(spent.unpriced_tokens, 30 + 300);
   assert.equal(spent.by_model[UNSPLIT_SUBAGENTS].unpriced_tokens, 300);
+  const row = aggregate([a], { prices: PRICES }).by_model.find(m => m.model === UNSPLIT_SUBAGENTS);
+  assert.deepEqual([row.total, row.cost_usd, row.cost_unpriced_tokens], [300, null, 300]);
 });
 
 test('the export carries the cost as an estimate at API rates, with no path', () => {

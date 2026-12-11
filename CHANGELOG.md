@@ -2,7 +2,7 @@
 
 All notable changes to this plugin are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
-## 0.2.0 - 2026-12-11
+## [0.2.0] - 2026-12-11
 
 ### Security/Privacy
 
@@ -11,6 +11,7 @@ All notable changes to this plugin are listed here. The format follows [Keep a C
 - Prompt text is masked before it is written: API keys and tokens, the values of password, token, secret and API key pairs, a password said in a French or English sentence, emails and home folders. A word after « code », « clé » or « jeton » is masked only when it looks like a secret, so « status code: 404 » stays as it is.
 - No prompt excerpt is kept by default (`prompt_excerpts: "none"`); short ones are kept only when the person asks.
 - A one-page data sheet for data protection officers and IT managers (`docs/data-sheet.md`): what is collected field by field, where it stays, how long, and how to erase it.
+- Commercial use terms (`COMMERCIAL.md`) and a section of the readme on use in a company: the licence stays PolyForm Noncommercial 1.0.0, and use in a company needs a commercial licence granted in writing by the author.
 
 ### Added
 
@@ -29,7 +30,7 @@ All notable changes to this plugin are listed here. The format follows [Keep a C
 - Instincts are scoped by git repository rather than folder name, so two worktrees or clones of one repository count as one project. Outside git the folder name is kept.
 - Accepted and rejected instincts are never removed by retention, only by an explicit purge; open ones still lose the references of deleted cards.
 - Saving the settings keeps keys the plugin does not know, whatever command saves them.
-- Tokens by model in the aggregate now include the subagents' tokens.
+- Tokens by model in the aggregate now include the subagents' tokens; on a card written before 0.2.0 they show under one line, `sous-agents (modèle non relevé)`.
 - `purge` also removes the hooks' error journal.
 
 ### Migration from 0.1

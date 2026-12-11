@@ -1,7 +1,7 @@
 // One reading of a set of cards, shared by the page, the skills and the export, so that two
 // readers can never show two different numbers.
 
-import { COST_NOTE, cardCost, costValue } from './prices.mjs';
+import { COST_NOTE, UNSPLIT_SUBAGENTS, cardCost, costValue } from './prices.mjs';
 
 const pct = (part, whole) => (whole > 0 ? Math.round((1000 * part) / whole) / 10 : 0);
 
@@ -112,7 +112,8 @@ export function aggregate(cards, { since, until, prices = null } = {}) {
     project.total += card.tokens.total_with_subagents;
     addCost(project, spent.known_usd, spent.unpriced_tokens);
 
-    const subagentModels = (card.subagents.tokens && card.subagents.tokens.by_model) || {};
+    const sub = card.subagents.tokens || {};
+    const subagentModels = sub.by_model || (sub.total ? { [UNSPLIT_SUBAGENTS]: sub } : {});
     for (const [model, usage] of [...Object.entries(card.tokens.by_model), ...Object.entries(subagentModels)]) {
       const m = (byModel[model] ||= { input: 0, output: 0, cache_read: 0, cache_creation: 0, responses: 0, total: 0 });
       for (const key of ['input', 'output', 'cache_read', 'cache_creation', 'responses']) m[key] += usage[key] || 0;

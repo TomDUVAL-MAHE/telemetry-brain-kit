@@ -109,22 +109,18 @@ test('a hook is silent only when active, consented and missed by sessions over t
   const card = (daysAgo, shell = 0) => ({ time: { end: ago(daysAgo) }, commands: { shell_calls: shell } });
   writeJson(hooksSeenFile(), { version: 1, tracking_since: ago(30), seen: { SessionStart: ago(0.5), SessionEnd: ago(10), PreToolUse: ago(10) } });
 
-  // Sessions without shell commands since: only the end-of-session hook missed them.
   let silent = silentHooks({ settings, cards: [card(5), card(2)], consent, now });
   assert.deepEqual(silent, [{ hook: 'session-end', last_seen: ago(10), sessions_since: 2 }]);
 
-  // A shell command in one of them: the guard and the watcher missed it too.
   silent = silentHooks({ settings, cards: [card(5, 3)], consent, now });
   assert.deepEqual(silent.map(h => h.hook), ['session-end', 'heavy-guard', 'memory-watcher']);
 
-  // The session in progress, a week off, a hook cut, a pause or no consent: nothing to say.
   assert.deepEqual(silentHooks({ settings, cards: [card(0.01, 3)], consent, now }), []);
   assert.deepEqual(silentHooks({ settings, cards: [], consent, now }), []);
   assert.deepEqual(silentHooks({ settings: normalizeSettings({ hooks: { profile: 'minimal', disabled: ['session-end'] } }), cards: [card(5, 3)], consent, now }), []);
   assert.deepEqual(silentHooks({ settings: normalizeSettings({ enabled: false }), cards: [card(5)], consent, now }), []);
   assert.deepEqual(silentHooks({ settings, cards: [card(5)], consent: { status: 'refused' }, now }), []);
 
-  // Counting starts with the tracking: an upgrade is not a silence.
   writeJson(hooksSeenFile(), { version: 1, tracking_since: ago(1), seen: {} });
   assert.deepEqual(silentHooks({ settings, cards: [card(5), card(2)], consent, now }), []);
 });
