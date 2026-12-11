@@ -143,3 +143,15 @@ test('a fresh install is marked when its settings are first written, and an unre
   assert.equal(existsSync(markerFile()), false);
   assert.equal(read(settingsFile()), '{ "prompt_excerpts": "short", ');
 });
+
+test('the reset of short excerpts keeps the keys of the settings file it does not know', () => {
+  installV01();
+  const before = readJson(settingsFile());
+  writeJson(settingsFile(), { ...before, my_note: 'garde-moi', memory_watcher: { ...before.memory_watcher, custom_flag: true } });
+  startup();
+  const after = readJson(settingsFile());
+  assert.equal(after.prompt_excerpts, 'none');
+  assert.equal(after.my_note, 'garde-moi');
+  assert.equal(after.memory_watcher.custom_flag, true);
+  assert.equal(after.retention_days, before.retention_days);
+});

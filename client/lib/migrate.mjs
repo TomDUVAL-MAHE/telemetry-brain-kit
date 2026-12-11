@@ -9,7 +9,6 @@ import { readJson, statSafe, writeJson, writeText } from './fsx.mjs';
 import { cardsDir, migrationsFile, reportFile, settingsFile } from './paths.mjs';
 import { writeReport } from '../../report/render.mjs';
 import { redact } from './redact.mjs';
-import { normalizeSettings } from './settings.mjs';
 import { redactStoredText } from './store.mjs';
 
 const STEP = 'v0.2';
@@ -45,10 +44,11 @@ function maskReviews(base) {
 }
 
 // The settings are rewritten with their former date: an older edit, such as a pause made by
-// hand, keeps the date it was made.
+// hand, keeps the date it was made. Only the one key changes: the others, even unknown ones,
+// stay as the person wrote them.
 function resetExcerpts(raw) {
   const before = statSafe(settingsFile());
-  writeJson(settingsFile(), normalizeSettings({ ...raw, prompt_excerpts: 'none' }));
+  writeJson(settingsFile(), { ...raw, prompt_excerpts: 'none' });
   if (before) utimesSync(settingsFile(), before.atime, before.mtime);
 }
 
