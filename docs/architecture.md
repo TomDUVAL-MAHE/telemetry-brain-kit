@@ -11,7 +11,7 @@ client/hook.mjs        single hook entry point; never blocks, always exits 0
 client/worker.mjs      detached process: catch-up, retention, machine snapshot, page
 client/cli.mjs         commands used by the skills and by a person in a terminal
 client/sources/        one reader per AI tool: log file -> neutral trace
-client/lib/            trace -> card, store, aggregate, review, export, settings, paths
+client/lib/            trace -> card, store, instincts, aggregate, review, export, settings, paths
 client/guard/          heavy-command guard (shell parsing, classification, process table)
 client/watcher/        memory watcher (engine, one adapter per system, daemon, launcher)
 report/                the local reading page (template + renderer)
@@ -26,6 +26,7 @@ session log (.jsonl)
    -> client/sources/claude-code.mjs   readSessionTrace()   neutral trace
    -> client/lib/card.mjs              buildCard()          card, schema 1
    -> client/lib/store.mjs             catchUp()            <cards>/sessions/<id>.json
+   -> client/lib/instincts.mjs         updateInstincts()    <cards>/instincts.json
    -> client/lib/aggregate.mjs         aggregate()          one reading of a set of cards
         -> report/render.mjs           the page
         -> client/cli.mjs usage        the my-usage skill
@@ -34,6 +35,8 @@ session log (.jsonl)
 ```
 
 Every reader of the cards goes through `aggregate()`, so the page, the skill and the export cannot disagree.
+
+`instincts.json` (schema in [instincts-schema.md](instincts-schema.md)) is a fold of the cards: each card lists its corrections in `conversation.correction_refs` (time and family, text only with short excerpts), and `updateInstincts()` groups them again from all the cards on disk, keeping the decisions already in the file. The worker and every refreshing command call it after retention and masking, under a lock, so a rebuilt card, a retention pass or a log out of scope never counts a correction twice or keeps a stale one. `cli.mjs instincts --accept|--reject` records the person's decision; the weekly review skill calls it only after an explicit yes.
 
 ## The trace, and how to add another tool
 
@@ -112,7 +115,7 @@ Every entry point (hook, worker, CLI) calls `bootstrap()`, so a plugin installed
 | `~/.brain-kit/telemetry-settings.json` | this plugin, and the person | Settings, written in full so they can be read and edited by hand. A file that no longer parses is never replaced: the plugin stays paused, with no prompt text, until it is repaired or removed. |
 | `~/.brain-kit/telemetry-uninstalled.json` | this plugin | Left by `uninstall`. While it exists, hooks and the worker do nothing, so a plugin that is still installed cannot rebuild what was removed. Any other explicit command removes it. |
 | `~/.brain-kit/telemetry-state/` | this plugin | `consent.json`, `migrations.json`, `index.json` (which log gave which card, last review, pauses, purge date), locks, `guard-log.jsonl`, watcher files. |
-| `<brain>/system/telemetry/` or `~/.brain-kit/telemetry/` | this plugin | `sessions/*.json`, `index.html`, `machine.json`, `reviews/`, `exports/`. |
+| `<brain>/system/telemetry/` or `~/.brain-kit/telemetry/` | this plugin | `sessions/*.json`, `instincts.json`, `index.html`, `machine.json`, `reviews/`, `exports/`. |
 
 `TELEMETRY_BRAIN_KIT_HOME` replaces the home directory for everything under `.brain-kit` (tests and trials). `CLAUDE_CONFIG_DIR` is honored for the location of the session logs.
 
@@ -127,4 +130,5 @@ Every entry point (hook, worker, CLI) calls `bootstrap()`, so a plugin installed
 - Without consent the hooks write nothing and record nothing, an older install is asked again, and a refusal keeps the cards; a session begun before the acceptance is never read (`tests/consent.test.mjs`).
 - A purge is not undone by the next catch-up; events that happened during a pause are dropped before a card is built; after an uninstall the hooks rebuild nothing (`tests/store.test.mjs`, `tests/cli.test.mjs`).
 - Turning excerpts off also removes the prompt text already written in cards and in the page (`tests/cli.test.mjs`).
+- With excerpts off, `instincts.json` holds references and no prompt text; turning excerpts off empties its samples; a purge deletes it; a rule is recorded only by an explicit command, masked (`tests/instincts.test.mjs`).
 - An install from 0.1 has short excerpts turned off and its stored text masked once, without consent and without reading a session (`tests/migrate.test.mjs`).

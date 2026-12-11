@@ -64,6 +64,7 @@ Harness text (reminders, skill bodies, compaction summaries, slash commands) is 
 | `subject` | First 80 characters of the opening prompt, or `null` when excerpts are off (the default: `prompt_excerpts` is `"none"` unless the person sets it to `"short"`). |
 | `excerpts` | Up to 10 items `{ kind, text, responses_after, active_min_after }` for corrections and rephrasings: the first 120 characters of the prompt and what it cost until the next human prompt. Empty when excerpts are off. |
 | `excerpts_kept` | Whether the card was built with excerpts on. |
+| `correction_refs` | Up to 50 items `{ at, family, text }`, one per correction: `at` is the exact timestamp of the prompt line in the log (or `null`), `family` the wording family listed in [instincts-schema.md](instincts-schema.md), `text` the masked first 120 characters, or `null` when excerpts are off. Feeds `instincts.json`. Absent from cards built before this field existed. |
 
 ## `tools`
 

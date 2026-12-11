@@ -14,7 +14,7 @@ Il lit les journaux de session que Claude Code écrit déjà sur le poste et en 
 | `project` | Nom du dossier de travail, son chemin avec le dossier personnel remplacé par `~`, nombre de dossiers, branche git |
 | `time` | Début et fin, jour, temps actif, attentes, périodes laissées ouvertes |
 | `prompts`, `turns` | Nombre de prompts écrits, automatiques ou par script, interruptions, longueur des prompts (total, médiane, max), nombre de réponses |
-| `conversation` | Nombre de corrections, reformulations, validations ; le premier prompt contient-il un critère de vérification. Texte : rien par défaut (voir plus bas) |
+| `conversation` | Nombre de corrections, reformulations, validations ; l'horodatage et le genre de formulation de chaque correction (50 au plus) ; le premier prompt contient-il un critère de vérification. Texte : rien par défaut (voir plus bas) |
 | `tools`, `permissions` | Appels et erreurs par outil et par connecteur MCP, autorisations accordées ou refusées et par qui |
 | `skills`, `subagents` | Skills et commandes lancés, sous-agents et leur consommation |
 | `tokens`, `context` | Tokens par modèle, part relue depuis le cache, taille du contexte, compactions |
@@ -23,6 +23,7 @@ Il lit les journaux de session que Claude Code écrit déjà sur le poste et en 
 
 À côté des fiches :
 
+- `instincts.json` : les corrections récurrentes (format dans [instincts-schema.md](instincts-schema.md)). Pour chaque groupe : un identifiant, un statut (candidate, proposée, acceptée, refusée), le genre de formulation (par exemple « déjà dit »), le nombre de corrections et de sessions, et pour chaque correction l'identifiant de session, l'horodatage et le nom du projet ; une confiance calculée, la portée (un projet ou plusieurs). Avec `prompt_excerpts` à `"none"`, aucun texte de prompt, ni en clair ni haché. Avec `"short"`, un exemple masqué de 120 caractères par groupe. Une règle n'y est écrite qu'après l'accord explicite de la personne, masquée elle aussi. Le chemin des journaux de session n'y figure pas.
 - `machine.json` : système, processeur, mémoire, versions des outils, noms des configurations d'IA présentes, dossiers de travail les plus utilisés (avec `~`).
 - `index.json`, dans le dossier d'état : la liste des journaux déjà lus, **avec leur chemin complet, qui contient le nom du compte**, les dates de pause et de purge.
 - Journaux des gardes mémoire : refus du garde (règle, programme, script), commandes arrêtées ou réservées (texte de la commande, masqué), numéros de processus. `watcher-state.json` garde le texte brut des commandes suspendues le temps de la suspension, pour vérifier qu'il reprend le bon processus.
@@ -44,11 +45,11 @@ Rien n'est relevé tant que la personne n'a pas accepté : les hooks n'écrivent
 
 | Quoi | Où |
 |---|---|
-| Fiches, page de lecture, `machine.json`, revues, exports | `<cerveau>/system/telemetry/` (ignoré par git), sinon `~/.brain-kit/telemetry/` |
+| Fiches, `instincts.json`, page de lecture, `machine.json`, revues, exports | `<cerveau>/system/telemetry/` (ignoré par git), sinon `~/.brain-kit/telemetry/` |
 | Réglages | `~/.brain-kit/telemetry-settings.json` |
 | État, accord, journaux des gardes | `~/.brain-kit/telemetry-state/` |
 
-Les fiches de plus de 180 jours sont supprimées (`retention_days`, `0` pour tout garder). Les revues et les exports restent jusqu'à une purge.
+Les fiches de plus de 180 jours sont supprimées (`retention_days`, `0` pour tout garder) ; une correction récurrente perd les références des fiches supprimées, et disparaît quand il ne lui en reste aucune. Les revues et les exports restent jusqu'à une purge.
 
 ## Aucun réseau
 
@@ -56,7 +57,7 @@ Le plugin n'envoie rien hors du poste. `tests/no-network.test.mjs` vérifie à c
 
 ## Comment tout effacer
 
-1. « purge mes fiches » (`cli.mjs purge --yes`) : supprime fiches, page, `machine.json`, revues, exports, journal des refus du garde, journal et pics du veilleur, et vide la liste des journaux lus dans `index.json`. Restent les réglages, l'accord, et les fichiers de travail des gardes (réservations, arrêts et suspensions en cours, de courte durée).
+1. « purge mes fiches » (`cli.mjs purge --yes`) : supprime fiches, page, `instincts.json`, `machine.json`, revues, exports, journal des refus du garde, journal et pics du veilleur, et vide la liste des journaux lus dans `index.json`. Restent les réglages, l'accord, et les fichiers de travail des gardes (réservations, arrêts et suspensions en cours, de courte durée).
 2. « désinstalle la télémétrie et efface tout » (`cli.mjs uninstall --purge`) : supprime en plus les réglages et tout le dossier d'état, accord compris. Seul reste le petit fichier `~/.brain-kit/telemetry-uninstalled.json`, qui empêche le plugin encore installé de rien reconstruire.
 3. `/plugin uninstall telemetry-brain-kit@telemetry-brain-kit`.
 

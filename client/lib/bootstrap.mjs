@@ -14,6 +14,7 @@ const CARDS_README = `# Télémétrie locale
 Ce dossier est écrit par le plugin telemetry-brain-kit. Il ne quitte jamais ce poste.
 
 - \`sessions/\` : une fiche par session de travail avec l'assistant (durées, prompts, outils, tokens).
+- \`instincts.json\` : les corrections qui reviennent d'une session à l'autre, que la revue de la semaine peut transformer en règles avec votre accord.
 - \`index.html\` : la page de lecture, à ouvrir dans un navigateur. Elle ne charge rien depuis Internet.
 - \`machine.json\` : le relevé du poste (système, outils, mémoire).
 - \`reviews/\` : les revues de la semaine.

@@ -44,7 +44,7 @@ Une fiche par session, calculée sans aucun appel à un modèle, à partir des j
 |---|---|
 | Temps | Début, fin, temps actif, attente, session laissée ouverte |
 | Échanges | Nombre de prompts écrits, de réponses, d'interruptions, longueur des prompts |
-| Façon de discuter | Corrections, reformulations, validations, premier prompt avec ou sans critère de vérification. En texte, seulement si vous le demandez : le début du premier prompt de chaque session, et le début des prompts de correction ou de reformulation |
+| Façon de discuter | Corrections (avec leur heure et leur genre de formulation), reformulations, validations, premier prompt avec ou sans critère de vérification. En texte, seulement si vous le demandez : le début du premier prompt de chaque session, et le début des prompts de correction ou de reformulation |
 | Outils | Appels et erreurs par outil, par connecteur MCP, refus de permission, skills lancés, sous-agents |
 | Consommation | Tokens par modèle, part relue depuis le cache, taille du contexte, compactions |
 | Second cerveau | Lectures et écritures dans le cerveau, captures, fin de journée faite ou non |
@@ -53,13 +53,13 @@ Une fiche par session, calculée sans aucun appel à un modèle, à partir des j
 
 **Jamais relevé** : vos documents, votre navigateur, vos messageries, le contenu des fichiers que l'assistant lit, le texte complet de vos prompts, votre nom d'utilisateur.
 
-Par défaut, aucun texte de prompt n'est gardé. Pour garder des extraits courts : « télémétrie, garde des extraits courts de mes prompts » (réglage `prompt_excerpts` à `"short"`). Ils servent à la revue de la semaine, pour citer les corrections qui ont coûté le plus de tours et repérer une demande qui revient. Ces extraits font 80 caractères pour le premier prompt d'une session, 120 pour une correction ou une reformulation, dix par session au plus. Avant d'être écrits, ils sont masqués : clés d'API, jetons, mots de passe deviennent `[secret]`, y compris dans une phrase comme « le mot de passe est … » ou « mdp : … », les adresses mail `[email]`, votre dossier personnel `~`. Pour revenir à aucun extrait : « télémétrie, ne garde aucun extrait de prompt ». Ce réglage efface aussi ceux qui sont déjà écrits dans les fiches et dans la page.
+Par défaut, aucun texte de prompt n'est gardé. Pour garder des extraits courts : « télémétrie, garde des extraits courts de mes prompts » (réglage `prompt_excerpts` à `"short"`). Ils servent à la revue de la semaine, pour citer les corrections qui ont coûté le plus de tours et repérer une demande qui revient. Ces extraits font 80 caractères pour le premier prompt d'une session, 120 pour une correction ou une reformulation, dix par session au plus. Avant d'être écrits, ils sont masqués : clés d'API, jetons, mots de passe deviennent `[secret]`, y compris dans une phrase comme « le mot de passe est … » ou « mdp : … » (après « code », « clé » ou « jeton », seulement une valeur qui ressemble à un secret), les adresses mail `[email]`, votre dossier personnel `~`. Pour revenir à aucun extrait : « télémétrie, ne garde aucun extrait de prompt ». Ce réglage efface aussi ceux qui sont déjà écrits dans les fiches et dans la page.
 
 ## Où ça reste
 
 | Quoi | Où |
 |---|---|
-| Les fiches et la page de lecture | `<votre cerveau>/system/telemetry/` si un second cerveau est installé, sinon `~/.brain-kit/telemetry/` |
+| Les fiches, les corrections récurrentes et la page de lecture | `<votre cerveau>/system/telemetry/` si un second cerveau est installé, sinon `~/.brain-kit/telemetry/` |
 | Les réglages, lisibles et modifiables à la main | `~/.brain-kit/telemetry-settings.json` |
 | L'état interne (index, journaux des gardes, votre accord) | `~/.brain-kit/telemetry-state/` |
 
@@ -76,11 +76,23 @@ Pour un délégué à la protection des données ou un responsable informatique,
 
 « Revue de la semaine », ou `/telemetry-brain-kit:weekly-review`. L'assistant lit les fiches des sept derniers jours et propose, sans rien appliquer :
 
-- une règle à écrire, quand la même correction revient ;
+- une règle à écrire, quand la même correction revient (voir plus bas) ;
 - un skill à créer, quand la même demande revient ;
 - un skill jamais lancé à retirer ;
 - une commande à brider, quand elle échoue ou qu'elle est refusée souvent ;
 - un contexte à alléger.
+
+### Les corrections récurrentes
+
+À chaque fin de session, le plugin range les corrections que vous faites à l'assistant (« je t'ai déjà dit… », « ce n'est pas ce que j'ai demandé », « ça ne marche toujours pas »…) par genre de formulation, dans `instincts.json`, à côté des fiches. Sans aucun modèle : des motifs de mots seulement. Une correction vue au moins trois fois dans au moins deux sessions est **proposée** à la revue de la semaine ; elle est **globale** dès qu'elle revient dans deux projets.
+
+Par défaut, ce fichier ne garde aucun texte : seulement où et quand chaque correction a eu lieu (session, horodatage, projet). Pendant la revue, l'assistant ouvre le journal de session à ces endroits, dans votre session, pour comprendre la correction, et vous propose une règle. Elle n'est enregistrée qu'après votre accord explicite, masquée comme tout texte gardé. Le plugin ne l'écrit nulle part ailleurs : le skill `learn` de votre second cerveau peut ensuite la ranger. Le format du fichier : [docs/instincts-schema.md](docs/instincts-schema.md).
+
+```
+node <dossier du plugin>/client/cli.mjs instincts                            # la liste (--json pour un script)
+node <dossier du plugin>/client/cli.mjs instincts --accept <id> --rule "<règle>"
+node <dossier du plugin>/client/cli.mjs instincts --reject <id>
+```
 
 Passé une semaine sans revue, le début de session suivant glisse une ligne qui propose de la lancer. Pour la planifier dans l'application : [docs/scheduled-review.md](docs/scheduled-review.md).
 
