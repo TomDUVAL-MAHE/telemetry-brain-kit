@@ -35,6 +35,7 @@ Tu aides la personne à améliorer sa façon de travailler avec l'assistant, à 
    | `skill_to_create` | Un skill pour la demande qui revient (`repeated_openings`) : son nom, sa phrase de déclenchement, ce qu'il fait en trois lignes. |
    | `skill_to_remove` | Les skills jamais lancés sur la période (`never_launched`). Propose d'en retirer, jamais ceux que la personne dit garder pour plus tard. |
    | `command_to_restrict` | Un outil qui échoue souvent (`failing_tools`), une commande que le garde a refusée plusieurs fois (`guard_refusals`), des refus de permission qui se répètent : une règle de permission, une commande à écrire autrement, ou un réglage du garde. |
+   | `mcp_failing` | Les connecteurs MCP qui échouent souvent (au moins 10 appels, 3 erreurs et 20 % d'échecs sur la semaine) : vérifier sa connexion ou son jeton, le relancer, ou le couper s'il ne sert plus. |
    | `context_too_large` | Les sessions dont le contexte a dépassé le seuil ou a été compacté : une session par sujet, un sous-agent pour les lectures larges, des fichiers lus par morceaux. |
 
    Un constat absent ne donne aucune proposition : n'invente rien pour remplir.

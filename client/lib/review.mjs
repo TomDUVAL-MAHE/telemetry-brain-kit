@@ -8,6 +8,9 @@ export const LARGE_CONTEXT_TOKENS = 150000;
 const REPEATED_TASK_SESSIONS = 3;
 const REPEATED_TASK_SIMILARITY = 0.5;
 const UNUSED_SKILL_WINDOW_DAYS = 30;
+// An MCP server is flagged when at least this share of its calls failed over the week, with
+// enough calls and errors for the share to mean something.
+export const MCP_FAILING = Object.freeze({ min_calls: 10, min_errors: 3, error_rate_pct: 20 });
 
 const shortSkillName = name => String(name).split(':').pop();
 
@@ -96,6 +99,20 @@ export function buildReview({ weekCards, monthCards = weekCards, installedSkills
   if (failing.length || guardRefusals.length || Object.keys(rejected).length) {
     findings.push({ kind: 'command_to_restrict', evidence: { failing_tools: failing.slice(0, 5), guard_refusals: guardRefusals.slice(0, 8), permission_rejections: rejected, heavy_commands: heavy } });
   }
+
+  const servers = {};
+  for (const card of weekCards) {
+    for (const [server, counts] of Object.entries(card.tools.mcp || {})) {
+      const entry = (servers[server] ||= { calls: 0, errors: 0 });
+      entry.calls += counts.calls;
+      entry.errors += counts.errors;
+    }
+  }
+  const failingServers = Object.entries(servers)
+    .map(([server, t]) => ({ server, calls: t.calls, errors: t.errors, error_rate_pct: t.calls ? Math.round((1000 * t.errors) / t.calls) / 10 : 0 }))
+    .filter(t => t.calls >= MCP_FAILING.min_calls && t.errors >= MCP_FAILING.min_errors && t.error_rate_pct >= MCP_FAILING.error_rate_pct)
+    .sort((a, b) => b.error_rate_pct - a.error_rate_pct || b.errors - a.errors);
+  if (failingServers.length) findings.push({ kind: 'mcp_failing', evidence: { servers: failingServers.slice(0, 5), threshold: { ...MCP_FAILING } } });
 
   const large = weekCards
     .filter(card => card.context.peak_tokens >= LARGE_CONTEXT_TOKENS || card.context.compactions > 0)

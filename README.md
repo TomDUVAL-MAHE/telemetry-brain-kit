@@ -126,7 +126,7 @@ Dites « télémétrie » à l'assistant, ou utilisez `/telemetry-brain-kit:tele
 | Exporter un résumé à montrer | « exporte mon usage » : un résumé agrégé, sans texte de prompt, sans chemin, sans nom de projet, de connecteur ni de skill |
 | Régler | « télémétrie, garde les fiches 90 jours », « ne relève que ce dossier » |
 | Choisir ce que font les hooks | « télémétrie, ne garde que la fiche de fin de session », « coupe le garde des commandes lourdes » (voir plus bas) |
-| Vérifier l'installation | « télémétrie, diagnostic » |
+| Vérifier l'installation | « télémétrie, diagnostic » : signale aussi les erreurs récentes des hooks et un hook resté muet depuis 3 jours |
 
 Refuser l'accord n'efface rien : le relevé s'arrête, les fiches déjà écrites restent, et la purge reste le moyen de les effacer. Comme pendant une pause, ce qui se passe entre un refus et un nouvel accord n'est jamais relevé.
 

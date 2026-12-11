@@ -47,9 +47,9 @@ Rien n'est relevé tant que la personne n'a pas accepté : les hooks n'écrivent
 |---|---|
 | Fiches, `instincts.json`, page de lecture, `machine.json`, revues, exports | `<cerveau>/system/telemetry/` (ignoré par git), sinon `~/.brain-kit/telemetry/` |
 | Réglages | `~/.brain-kit/telemetry-settings.json` |
-| État, accord, journaux des gardes | `~/.brain-kit/telemetry-state/` |
+| État, accord, journaux des gardes, erreurs des hooks | `~/.brain-kit/telemetry-state/` |
 
-Les fiches de plus de 180 jours sont supprimées (`retention_days`, `0` pour tout garder) ; une correction récurrente encore ouverte perd les références des fiches supprimées, et disparaît quand il ne lui en reste aucune ; une correction acceptée ou refusée garde ses références et ne part qu'avec une purge. Les revues et les exports restent jusqu'à une purge.
+Les fiches de plus de 180 jours sont supprimées (`retention_days`, `0` pour tout garder) ; une correction récurrente encore ouverte perd les références des fiches supprimées, et disparaît quand il ne lui en reste aucune ; une correction acceptée ou refusée garde ses références et ne part qu'avec une purge. Les revues et les exports restent jusqu'à une purge. Les hooks consignent leurs propres erreurs dans `telemetry-state/hook-errors.jsonl` (date, événement, code, message masqué de 200 caractères au plus) ; au-delà de 64 Ko le journal devient `hook-errors.1.jsonl` et l'ancien est remplacé, deux fichiers au plus. `telemetry-state/hooks-seen.json` garde seulement l'heure du dernier passage de chaque événement de hook, pour que `doctor` signale un hook muet.
 
 ## Aucun réseau
 
@@ -57,7 +57,7 @@ Le plugin n'envoie rien hors du poste. `tests/no-network.test.mjs` vérifie à c
 
 ## Comment tout effacer
 
-1. « purge mes fiches » (`cli.mjs purge --yes`) : supprime fiches, page, `instincts.json`, `machine.json`, revues, exports, journal des refus du garde, journal et pics du veilleur, et vide la liste des journaux lus dans `index.json`. Restent les réglages, l'accord, et les fichiers de travail des gardes (réservations, arrêts et suspensions en cours, de courte durée).
+1. « purge mes fiches » (`cli.mjs purge --yes`) : supprime fiches, page, `instincts.json`, `machine.json`, revues, exports, journal des refus du garde, journal et pics du veilleur, journal des erreurs des hooks, et vide la liste des journaux lus dans `index.json`. Restent les réglages, l'accord, et les fichiers de travail des gardes (réservations, arrêts et suspensions en cours, de courte durée).
 2. « désinstalle la télémétrie et efface tout » (`cli.mjs uninstall --purge`) : supprime en plus les réglages et tout le dossier d'état, accord compris. Seul reste le petit fichier `~/.brain-kit/telemetry-uninstalled.json`, qui empêche le plugin encore installé de rien reconstruire.
 3. `/plugin uninstall telemetry-brain-kit@telemetry-brain-kit`.
 

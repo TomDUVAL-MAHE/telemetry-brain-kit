@@ -12,6 +12,7 @@ import { hasConsent, readConsent, recordConsent, recordingSettings } from './lib
 import { writeReport } from '../report/render.mjs';
 import { writeExport } from './lib/export.mjs';
 import { isMainModule, readJson, sleepSync, statSafe } from './lib/fsx.mjs';
+import { HOOK_ERRORS_WINDOW_DAYS, HOOK_SILENT_DAYS, readHookErrors, silentHooks, startTracking } from './lib/health.mjs';
 import { decideInstinct, readInstincts, scrubInstinctText, updateInstincts } from './lib/instincts.mjs';
 import { collectMachineSnapshot, installedSkills, refreshMachineSnapshot } from './lib/machine.mjs';
 import { migrate } from './lib/migrate.mjs';
@@ -378,7 +379,7 @@ const commands = {
       return out(`Rien n'a été supprimé. La purge retirerait ${count(cards, 'fiche', 'fiches')}, avec la page de lecture, les corrections récurrentes, les revues et les exports. Relancez avec --yes pour confirmer.`);
     }
     const removed = purgeCards();
-    for (const name of ['guard-log.jsonl', 'watcher.log', 'watcher-peaks.json']) rmSync(join(stateDir(), name), { force: true });
+    for (const name of ['guard-log.jsonl', 'watcher.log', 'watcher-peaks.json', 'hook-errors.jsonl', 'hook-errors.1.jsonl']) rmSync(join(stateDir(), name), { force: true });
     out(`Purge faite : ${count(removed, 'fiche supprimée', 'fiches supprimées')}, avec la page de lecture, les corrections récurrentes, les revues et les exports. Les réglages sont gardés.`);
   },
 
@@ -468,6 +469,11 @@ const commands = {
     check('contrat', contract && contract.version === 1 && typeof contract.cards_path === 'string', contractFile());
     const projects = statSafe(claudeProjectsDir());
     check('journaux de session', Boolean(projects), projects ? claudeProjectsDir() : `${claudeProjectsDir()} est absent : aucune session n'a encore tourné sur ce poste`);
+    const errors = readHookErrors(Date.now() - HOOK_ERRORS_WINDOW_DAYS * DAY_MS);
+    const latest = errors.slice(0, 3).map(e => `${e.when.slice(0, 16).replace('T', ' ')} ${e.event || '?'} : ${e.message}`);
+    check('erreurs des hooks', !errors.length, errors.length
+      ? `${count(errors.length, 'erreur', 'erreurs')} sur ${HOOK_ERRORS_WINDOW_DAYS} jours, la plus récente d'abord : ${latest.join(' | ')}`
+      : `aucune sur ${HOOK_ERRORS_WINDOW_DAYS} jours`);
     if (settings) {
       const caught = await refresh(settings, { budgetMs: 30000 });
       check('fiches', true, `${count(readCards().length, 'fiche', 'fiches')}, sessions encore à lire : ${caught.remaining}`);
@@ -476,6 +482,11 @@ const commands = {
       check('liste des processus', processes.size > 0, processes.size ? `${processes.size} processus lus` : 'lecture impossible : le garde des commandes lourdes laisse tout passer');
       const watcher = await watcherInfo(settings);
       check('veilleur de mémoire', true, watcher.wanted ? (watcher.running ? 'actif' : 'activé, se lance au début de la prochaine session') : 'inactif sur ce système (réglage memory_watcher.enabled)');
+      startTracking();
+      const silent = silentHooks({ settings, cards: readCards(), consent });
+      check('hooks muets', !silent.length, silent.length
+        ? silent.map(h => `${h.hook} ne s'est pas lancé ${h.last_seen ? `depuis le ${frenchDay(h.last_seen)}` : `depuis au moins ${HOOK_SILENT_DAYS} jours`}, alors que ${count(h.sessions_since, 'session a eu lieu', 'sessions ont eu lieu')} : vérifiez que le plugin est bien activé dans /plugin`).join(' ; ')
+        : `aucun hook actif muet depuis ${HOOK_SILENT_DAYS} jours`);
     }
     if (flags.json) return json({ platform: process.platform, checks });
     out(checks.map(c => `${c.ok ? 'OK     ' : 'À VOIR '} ${c.name} : ${c.detail}`).join('\n'));

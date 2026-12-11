@@ -114,7 +114,7 @@ Every entry point (hook, worker, CLI) calls `bootstrap()`, so a plugin installed
 | `~/.brain-kit/telemetry.json` | this plugin | `{ "version": 1, "enabled": true, "cards_path": "…" }`. Tells the brain's own skills to hand over. `enabled` is `false` while paused or without consent; the file is removed by `uninstall`. |
 | `~/.brain-kit/telemetry-settings.json` | this plugin, and the person | Settings, written in full so they can be read and edited by hand. A file that no longer parses is never replaced: the plugin stays paused, with no prompt text, until it is repaired or removed. |
 | `~/.brain-kit/telemetry-uninstalled.json` | this plugin | Left by `uninstall`. While it exists, hooks and the worker do nothing, so a plugin that is still installed cannot rebuild what was removed. Any other explicit command removes it. |
-| `~/.brain-kit/telemetry-state/` | this plugin | `consent.json`, `migrations.json`, `index.json` (which log gave which card, last review, pauses, purge date), locks, `guard-log.jsonl`, watcher files. |
+| `~/.brain-kit/telemetry-state/` | this plugin | `consent.json`, `migrations.json`, `index.json` (which log gave which card, last review, pauses, purge date), locks, `guard-log.jsonl`, watcher files, `hook-errors.jsonl` (the hooks' own errors, masked, rotated at 64 KB into `hook-errors.1.jsonl`), `hooks-seen.json` (when each hook event last ran, written at most once an hour). |
 | `<brain>/system/telemetry/` or `~/.brain-kit/telemetry/` | this plugin | `sessions/*.json`, `instincts.json`, `index.html`, `machine.json`, `reviews/`, `exports/`. |
 
 `TELEMETRY_BRAIN_KIT_HOME` replaces the home directory for everything under `.brain-kit` (tests and trials). `CLAUDE_CONFIG_DIR` is honored for the location of the session logs.
