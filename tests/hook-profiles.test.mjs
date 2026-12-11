@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { readJson, sleepSync, writeJson } from '../client/lib/fsx.mjs';
+import { recordingSettings } from '../client/lib/consent.mjs';
 import { activeHooks, HOOK_NAMES, hookActive, normalizeSettings } from '../client/lib/settings.mjs';
 import { watcherWanted } from '../client/watcher/launch.mjs';
 import { makeSandbox } from './helpers/sandbox.mjs';
@@ -69,6 +70,18 @@ test('profiles and names: standard by default, unknown values fall back, a cut h
   assert.equal(watcherWanted(normalizeSettings(watcherOn), 'darwin'), true);
   assert.equal(watcherWanted(normalizeSettings({ ...watcherOn, hooks: { profile: 'minimal' } }), 'darwin'), false);
   assert.equal(watcherWanted(normalizeSettings({ ...watcherOn, hooks: { disabled: ['memory-watcher'] } }), 'darwin'), false);
+});
+
+test('the memory watcher reads itself as paused once its hook is cut', () => {
+  sandbox.use();
+  cli('status');
+  assert.equal(recordingSettings().enabled, true);
+  cli('hooks', '--disable', 'memory-watcher');
+  assert.equal(recordingSettings().enabled, false);
+  cli('hooks', '--enable', 'memory-watcher', '--profile', 'minimal');
+  assert.equal(recordingSettings().enabled, false);
+  cli('hooks', '--profile', 'standard');
+  assert.equal(recordingSettings().enabled, true);
 });
 
 test('the command line shows and changes the profile and the cut hooks, and refuses unknown values', () => {

@@ -259,3 +259,12 @@ test('tools other than Bash and PowerShell are ignored', () => {
   const ps = decide(input('npx.cmd jest', { tool_name: 'PowerShell', cwd: 'C:\\work\\app' }), deps());
   assert.ok(reasonOf(ps).includes('npx.cmd jest --maxWorkers=2'));
 });
+
+test('with the memory-watcher hook cut, notices stay where they are and a denial carries none', () => {
+  writeStops([{ session_pid: 100, session_started: 'start-100', command: 'npm run build', minutes: 5, when: '2026-03-02T11:58:00.000Z' }]);
+  assert.equal(decide(input('git status', { hook_event_name: 'PostToolUse' }), deps([], { notices: false })), null);
+  const reason = reasonOf(decide(input('npx jest'), deps([], { notices: false })));
+  assert.ok(reason.includes('npx jest --maxWorkers=2'));
+  assert.ok(!reason.includes('<telemetry-brain-kit-memory>'));
+  assert.equal(readStops().length, 1);
+});
