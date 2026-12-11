@@ -73,7 +73,35 @@ test('the sentence forms leave other words alone and mask the same way twice', (
   for (const plain of ['relis le code source', 'déclé est un mot inventé', 'les codes sont rangés', 'barcode: 1234 reste', 'le passe est libre']) {
     assert.equal(redact(plain), plain);
   }
-  const once = redact("mon mot de passe est hunter2, la clé c'est k-1 et password is p4ss");
+  const once = redact("mon mot de passe est hunter2, la clé c'est k-1a2b3 et password is p4ss");
   assert.equal(once, "mon mot de passe est [secret], la clé c'est [secret] et password is [secret]");
   assert.equal(redact(once), once);
+});
+
+test('code, clé and jeton in an ordinary sentence stay as they are when the value does not look like a secret', () => {
+  for (const plain of [
+    'status code: 404',
+    'le code est cassé',
+    'Le code est prêt, relance les tests',
+    'la clé : primaire de la table',
+    'la clé est absente du fichier',
+    'le jeton est expiré',
+    'exit code = 1',
+    'Error code: ERR_CONNECTION_REFUSED',
+  ]) {
+    assert.equal(redact(plain), plain);
+  }
+});
+
+test('code, clé and jeton still lose a value that looks like a secret', () => {
+  assert.equal(redact('le code est 482193'), 'le code est [secret]');
+  assert.equal(redact('la clé : Ab12cd34'), 'la clé : [secret]');
+  assert.equal(redact('le jeton est tk_998877 pour demain'), 'le jeton est [secret] pour demain');
+  assert.equal(redact('la clé : un$mot#rare'), 'la clé : [secret]');
+});
+
+test('mot de passe, mdp and password stay masked whatever the value', () => {
+  assert.equal(redact('le mot de passe est soleil'), 'le mot de passe est [secret]');
+  assert.equal(redact('mdp : abc'), 'mdp : [secret]');
+  assert.equal(redact('the password is short'), 'the password is [secret]');
 });
