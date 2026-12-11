@@ -55,12 +55,11 @@ export function weeklyReminder(index, settings, now = Date.now()) {
 }
 
 // Shown once per session at most: only a fresh start asks, not a resume, a clear or a compaction.
-async function consentNotice(input) {
+async function consentNotice(input, settings) {
   if (input.source && input.source !== 'startup') return null;
   const { cardsDir } = await import('./lib/paths.mjs');
-  const { loadSettings } = await import('./lib/settings.mjs');
   // An install from before consent existed may already be set to keep short excerpts.
-  const text = loadSettings().prompt_excerpts === 'short' ? 'avec de courts extraits masqués de vos prompts' : 'sans texte de prompt';
+  const text = settings.prompt_excerpts === 'short' ? 'avec de courts extraits masqués de vos prompts' : 'sans texte de prompt';
   const { excerptsWereReset } = await import('./lib/migrate.mjs');
   const reset = excerptsWereReset() ? ' Vos réglages gardaient de courts extraits de prompts : ils sont repassés à aucun extrait, et le texte déjà gardé a été masqué.' : '';
   return {
@@ -72,16 +71,20 @@ async function consentNotice(input) {
   };
 }
 
-async function onSessionStart(input) {
+// Setting up still runs during a pause: it records the pause and tells the brain about it.
+async function onSessionStart(input, settings, active) {
+  if (!active('session-start') && !active('memory-watcher')) return null;
   const { bootstrap } = await import('./lib/bootstrap.mjs');
-  const { settings } = bootstrap();
+  bootstrap();
   if (!settings.enabled) return null;
-  startDetached('worker.mjs');
-  try {
-    const { ensureWatcher } = await import('./watcher/launch.mjs');
-    ensureWatcher(settings);
-  } catch { /* the watcher is optional */ }
-  if (input.source && input.source !== 'startup') return null;
+  if (active('session-start')) startDetached('worker.mjs');
+  if (active('memory-watcher')) {
+    try {
+      const { ensureWatcher } = await import('./watcher/launch.mjs');
+      ensureWatcher(settings);
+    } catch { /* the watcher is optional */ }
+  }
+  if (!active('session-start') || (input.source && input.source !== 'startup')) return null;
   const { loadIndex, updateIndex } = await import('./lib/store.mjs');
   const reminder = weeklyReminder(loadIndex(), settings);
   if (!reminder) return null;
@@ -91,20 +94,23 @@ async function onSessionStart(input) {
   return { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: reminder } };
 }
 
-async function onSessionEnd(input) {
+async function onSessionEnd(input, settings, active) {
+  if (!active('session-end')) return null;
   const { bootstrap } = await import('./lib/bootstrap.mjs');
-  const { settings } = bootstrap();
+  bootstrap();
   if (!settings.enabled) return null;
   const transcript = input.transcript_path || input.transcriptPath;
   startDetached('worker.mjs', typeof transcript === 'string' && transcript ? ['--transcript', transcript] : []);
   return null;
 }
 
-async function onToolEvent(input) {
-  const { loadSettings } = await import('./lib/settings.mjs');
-  if (!loadSettings().enabled) return null;
+async function onToolEvent(input, settings, active) {
+  if (!settings.enabled) return null;
+  const guard = active('heavy-guard');
+  const notices = active('memory-watcher');
+  if (!guard && !notices) return null;
   const { decide } = await import('./guard/guard.mjs');
-  return decide(input);
+  return decide(input, { settings: { ...settings, heavy_guard: { ...settings.heavy_guard, enabled: settings.heavy_guard.enabled && guard } }, notices });
 }
 
 export async function handle(input) {
@@ -114,20 +120,25 @@ export async function handle(input) {
     const { migrate } = await import('./lib/migrate.mjs');
     migrate();
   } catch { /* tried again at the next run */ }
+  // The settings are read once, here: pause, hook profile and hooks cut by name. Consent is
+  // checked first, and a pause stops every hook whatever the profile says.
+  const { hookActive, loadSettings } = await import('./lib/settings.mjs');
+  const settings = loadSettings();
   const { readConsent } = await import('./lib/consent.mjs');
   const consent = readConsent();
   if (consent.status !== 'accepted') {
-    return input.hook_event_name === 'SessionStart' && consent.status === 'pending' ? consentNotice(input) : null;
+    return input.hook_event_name === 'SessionStart' && consent.status === 'pending' ? consentNotice(input, settings) : null;
   }
+  const active = name => hookActive(settings, name);
   switch (input.hook_event_name) {
     case 'SessionStart':
-      return onSessionStart(input);
+      return onSessionStart(input, settings, active);
     case 'SessionEnd':
-      return onSessionEnd(input);
+      return onSessionEnd(input, settings, active);
     case 'PreToolUse':
     case 'PostToolUse':
     case 'PostToolUseFailure':
-      return onToolEvent(input);
+      return onToolEvent(input, settings, active);
     default:
       return null;
   }

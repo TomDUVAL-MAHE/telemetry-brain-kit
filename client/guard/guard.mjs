@@ -157,7 +157,7 @@ export function decide(input, deps = {}) {
       }
     }
 
-    const notice = NOTICE_EVENTS.has(event) ? takeNotice(dir, hookParentPid, processes, guard.max_workers) : null;
+    const notice = NOTICE_EVENTS.has(event) && deps.notices !== false ? takeNotice(dir, hookParentPid, processes, guard.max_workers) : null;
     if (reason) {
       return {
         hookSpecificOutput: {

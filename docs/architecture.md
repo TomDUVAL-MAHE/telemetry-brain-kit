@@ -6,7 +6,7 @@ The plugin is plain Node (20 or later, ES modules, built-in modules only). It re
 
 ```
 .claude-plugin/        plugin and marketplace manifests
-hooks/hooks.json       the five hook registrations, all pointing at client/hook.mjs
+hooks/hooks.json       the five hook registrations, all pointing at client/hook.mjs (named hooks: see Hook profiles)
 client/hook.mjs        single hook entry point; never blocks, always exits 0
 client/worker.mjs      detached process: catch-up, retention, machine snapshot, page
 client/cli.mjs         commands used by the skills and by a person in a terminal
@@ -78,6 +78,19 @@ Facts about Claude Code logs the reader relies on (checked on real logs, structu
 | `PreToolUse` (`Bash`, `PowerShell`) | Heavy-command guard. |
 | `PostToolUse`, `PostToolUseFailure` (`Bash`, `PowerShell`) | Relays the memory watcher's stop notices to the right session. |
 
+### Hook profiles
+
+`client/hook.mjs` reads the settings once, after the consent check: `hooks.profile` (`off`, `minimal`, `standard`, default `standard`) and `hooks.disabled` (names cut on top of the profile). The names are stable, defined in `HOOK_NAMES` of `client/lib/settings.mjs`:
+
+| Name | Event | What it gates |
+|---|---|---|
+| `session-start` | `SessionStart` | the catch-up worker and the weekly review reminder |
+| `session-end` | `SessionEnd` | the worker that writes the card of the session that ended |
+| `heavy-guard` | `PreToolUse` | the heavy-command guard (`decide()` gets `heavy_guard.enabled: false`) |
+| `memory-watcher` | `SessionStart`, tool events | starting the watcher and relaying its notices; `watcherWanted()` and `recordingSettings()` also say no, so a running watcher stops at its next tick |
+
+`minimal` keeps `session-end` only; `off` keeps none. Consent comes first: the consent line is shown whatever the profile. A pause then stops every hook. `bootstrap()` still runs at session start and end while paused, as long as the profile keeps one of the hooks of that event. The CLI is not gated by the profile: its commands still read the logs. `cli.mjs hooks [--profile p] [--disable n] [--enable n] [--json]` shows and changes both settings, and `status` shows them.
+
 ### Consent
 
 `telemetry-state/consent.json` holds `{ "version": 1, "consent": "accepted" | "refused", "at": "<ISO date>", "plugin_version": "<package.json version>" }`, written by `cli.mjs consent --yes | --no`. No file means no answer yet: a new install, an install from before consent existed, or one whose state was purged at uninstall. Until the answer is `accepted`, every hook returns at once, the worker skips, the CLI builds no card, the memory watcher behaves as if paused, and the contract file says `enabled: false`. Nothing is read retroactively: the file also keeps `recording_since`, the date of the first acceptance, and a session that began before it is never read. A log last written before that date is not opened; for the others only the creation date of the log, or else the time of its first line, is looked at, and the session is indexed as `before_consent` with no file path, so no later session reads it as an ancestor. Events dated before it are dropped from any card as if paused. A second `consent --yes` changes nothing. A refusal keeps every file; when it is followed by an acceptance, the time in between is added to the index as a pause, so it is never recorded. `consent --status` and `consent --no` do not lift an uninstall; `consent --yes` does.
@@ -106,6 +119,7 @@ Every entry point (hook, worker, CLI) calls `bootstrap()`, so a plugin installed
 ## Privacy rules enforced by tests
 
 - No network module, API or command in shipped code (`tests/no-network.test.mjs`).
+- A hook outside the profile, or cut by name, does nothing; consent and pause come first (`tests/hook-profiles.test.mjs`).
 - With `prompt_excerpts: "none"`, a card holds no prompt text (`tests/card.test.mjs`, `tests/cli.test.mjs`).
 - Prompt text kept in a card is masked first: keys, tokens, passwords, emails, home folders (`tests/redact.test.mjs`, `tests/card.test.mjs`, `tests/cli.test.mjs`).
 - The export holds no prompt text, path, project name or session id (`tests/cli.test.mjs`).

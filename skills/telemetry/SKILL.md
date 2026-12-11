@@ -31,6 +31,7 @@ node "${CLAUDE_PLUGIN_ROOT}/client/cli.mjs" <commande>
 | Effacer ses fiches | `purge` puis, après son accord explicite, `purge --yes` | Dis d'abord combien de fiches partent. C'est définitif. |
 | Régler le garde des commandes lourdes | `settings set heavy_guard.enabled false`, `heavy_guard.max_workers`, `heavy_guard.max_heavy` | |
 | Voir ou arrêter le veilleur de mémoire | `watcher status`, `watcher stop`, `settings set memory_watcher.enabled false` | `true` l'active sur un système où il est inactif par défaut : dis alors qu'il peut arrêter des commandes. |
+| Choisir ce que font les hooks | `hooks`, `hooks --profile minimal`, `hooks --disable heavy-guard`, `hooks --enable heavy-guard` | Profils : `standard` (tout), `minimal` (fiche de fin de session seulement), `off` (aucun hook). Noms : `session-start`, `session-end`, `heavy-guard`, `memory-watcher`. Redis la ligne affichée. |
 | Vérifier l'installation | `doctor` | Redis les lignes « À VOIR ». |
 | Désinstaller | `uninstall` (garde les fiches) ou `uninstall --purge` (efface tout) | Puis donne la commande affichée : `/plugin uninstall telemetry-brain-kit@telemetry-brain-kit`. Tant qu'elle n'est pas lancée, le plugin ne relève plus rien ; toute autre commande de ce skill le réactive, donc n'en lance pas après. |
 

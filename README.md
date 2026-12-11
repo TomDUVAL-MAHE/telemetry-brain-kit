@@ -113,6 +113,7 @@ Dites « télémétrie » à l'assistant, ou utilisez `/telemetry-brain-kit:tele
 | Effacer vos fiches | « purge mes fiches » |
 | Exporter un résumé à montrer | « exporte mon usage » : un résumé agrégé, sans texte de prompt, sans chemin, sans nom de projet, de connecteur ni de skill |
 | Régler | « télémétrie, garde les fiches 90 jours », « ne relève que ce dossier » |
+| Choisir ce que font les hooks | « télémétrie, ne garde que la fiche de fin de session », « coupe le garde des commandes lourdes » (voir plus bas) |
 | Vérifier l'installation | « télémétrie, diagnostic » |
 
 Refuser l'accord n'efface rien : le relevé s'arrête, les fiches déjà écrites restent, et la purge reste le moyen de les effacer. Comme pendant une pause, ce qui se passe entre un refus et un nouvel accord n'est jamais relevé.
@@ -120,6 +121,26 @@ Refuser l'accord n'efface rien : le relevé s'arrête, les fiches déjà écrite
 Pendant une pause, rien n'est relevé et les deux gardes mémoire sont arrêtés. Ce qui se passe pendant une pause n'est jamais relevé, même après la reprise, et même dans une session commencée avant la pause ou poursuivie après. Une purge vaut pour tout ce qui la précède : une session qui continue après la purge ne garde que la suite.
 
 Si le fichier de réglages devient illisible après une modification à la main, le plugin ne le remplace pas : il reste en pause et ne garde aucun nouveau texte de prompt, jusqu'à ce que le fichier soit réparé ou supprimé. Une pause posée à la main dans ce fichier (`"enabled": false`) compte comme une pause demandée à l'assistant.
+
+### Les hooks
+
+Chaque hook du plugin porte un nom stable, utilisable dans le fichier de réglages et en ligne de commande.
+
+| Nom | Ce qu'il fait |
+|---|---|
+| `session-start` | Au début d'une session : rattrapage des fiches et rappel de la revue de la semaine |
+| `session-end` | À la fin d'une session : sa fiche |
+| `heavy-guard` | Avant une commande : le garde des commandes lourdes |
+| `memory-watcher` | Lance le veilleur de mémoire et relaie ses avis ; coupé, le veilleur s'arrête |
+
+Un profil choisit l'ensemble : `standard` (tous, par défaut), `minimal` (la fiche de fin de session seulement, ni garde ni veilleur), `off` (aucun hook n'agit). `hooks.disabled` coupe en plus un hook nommé. L'accord et la pause passent avant : sans accord ou en pause, aucun hook n'agit, quel que soit le profil, et la ligne qui demande l'accord s'affiche même avec `off`. Les commandes du plugin (« mon usage », la page) lisent toujours les sessions, quel que soit le profil.
+
+```
+node <dossier du plugin>/client/cli.mjs hooks                       # voir le profil et les hooks coupés
+node <dossier du plugin>/client/cli.mjs hooks --profile minimal     # off, minimal ou standard
+node <dossier du plugin>/client/cli.mjs hooks --disable heavy-guard # couper un hook
+node <dossier du plugin>/client/cli.mjs hooks --enable heavy-guard  # le rétablir (--json pour un script)
+```
 
 ### Les réglages
 
@@ -131,6 +152,8 @@ Si le fichier de réglages devient illisible après une modification à la main,
 | `include_paths` | `[]` | Si la liste n'est pas vide, seules les sessions de ces dossiers ont une fiche. Vaut pour les sessions à venir : une purge efface les fiches déjà écrites |
 | `exclude_paths` | `[]` | Les sessions de ces dossiers n'ont jamais de fiche. Même remarque |
 | `weekly_review.reminder` | `true` | Le rappel de la revue au début d'une session |
+| `hooks.profile` | `"standard"` | `"minimal"` : la fiche de fin de session seulement ; `"off"` : aucun hook n'agit |
+| `hooks.disabled` | `[]` | Hooks coupés par leur nom : `session-start`, `session-end`, `heavy-guard`, `memory-watcher` |
 | `heavy_guard.enabled` | `true` | Le garde des commandes lourdes |
 | `heavy_guard.max_workers` | `2` | Plafond de workers pour `jest` et `vitest` |
 | `heavy_guard.max_heavy` | `1` | Nombre de commandes lourdes en même temps. `0` retire cette limite |

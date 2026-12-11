@@ -18,7 +18,7 @@ import {
   brainPath, cardsDir, claudeProjectsDir, consentFile, contractFile, kitDir, machineFile, reportFile, settingsFile, stateDir,
 } from './lib/paths.mjs';
 import { buildReview, readGuardLog } from './lib/review.mjs';
-import { DEFAULT_SETTINGS, loadSettings, saveSettings } from './lib/settings.mjs';
+import { activeHooks, DEFAULT_SETTINGS, HOOK_NAMES, HOOK_PROFILES, hookActive, loadSettings, saveSettings } from './lib/settings.mjs';
 import { applyRetention, catchUp, daysAgo, loadIndex, localDate, purgeCards, readCards, redactStoredText, scrubPromptText, updateIndex } from './lib/store.mjs';
 
 const DAY_MS = 24 * 3600 * 1000;
@@ -119,6 +119,17 @@ function parseValue(raw) {
   }
 }
 
+const PROFILE_WORDS = { off: 'aucun hook', minimal: 'fiche de fin de session seulement', standard: 'tous les hooks' };
+
+function hooksInfo(settings) {
+  return { profile: settings.hooks.profile, disabled: settings.hooks.disabled, active: activeHooks(settings) };
+}
+
+function hooksLine(info) {
+  const cut = info.disabled.length ? info.disabled.join(', ') : 'aucun';
+  return `Hooks : profil ${info.profile} (${PROFILE_WORDS[info.profile]}). Coupés : ${cut}. Actifs : ${info.active.length ? info.active.join(', ') : 'aucun'}.`;
+}
+
 async function watcherInfo(settings) {
   const info = await watcher(m => ({ ...m.watcherStatus(), wanted: m.watcherWanted(settings, process.platform) }));
   return info || { wanted: false, running: false, pid: null };
@@ -145,8 +156,9 @@ const commands = {
       last_review: index.last_review,
       prompt_excerpts: settings.prompt_excerpts,
       retention_days: settings.retention_days,
-      heavy_guard: settings.heavy_guard.enabled,
+      heavy_guard: settings.heavy_guard.enabled && hookActive(settings, 'heavy-guard'),
       memory_watcher: await watcherInfo(settings),
+      hooks: hooksInfo(settings),
     };
     if (flags.json) return json({ ...status, settings_unreadable: Boolean(settings.unreadable) });
     if (settings.unreadable) out(UNREADABLE());
@@ -158,6 +170,7 @@ const commands = {
       `Page de lecture : ${status.report}`,
       `Réglages : ${status.settings_file}`,
       `Extraits de prompts : ${status.prompt_excerpts === 'none' ? 'aucun' : 'courts'}. Conservation : ${status.retention_days ? `${status.retention_days} jours` : 'sans limite'}.`,
+      hooksLine(status.hooks),
       `Garde des commandes lourdes : ${status.heavy_guard ? 'actif' : 'inactif'}. Veilleur de mémoire : ${status.memory_watcher.wanted ? (status.memory_watcher.running ? 'actif' : 'activé, pas encore lancé') : 'inactif'}.`,
       `Dernière revue de la semaine : ${status.last_review ? status.last_review.slice(0, 10) : 'aucune'}.`,
       'Rien ne sort de ce poste.',
@@ -266,6 +279,35 @@ const commands = {
     if (flags.yes) return out(`Accord enregistré. Une fiche sera écrite pour chaque session commencée à partir de maintenant, dans ${cardsDir()}${excerpts} ; les sessions tenues avant cet accord ne sont jamais lues, et rien ne sort de ce poste. Pour retirer cet accord : consent --no.`);
     if (flags.no) return out("Refus enregistré : plus rien n'est relevé et les gardes mémoire sont arrêtés. Les fiches déjà écrites restent sur le poste : « purge mes fiches » pour les effacer.");
     out(consentLine(consent));
+  },
+
+  // Profile and hooks cut by name. Each change is checked before anything is written.
+  async hooks({ flags }) {
+    bootstrap();
+    const asked = ['profile', 'disable', 'enable'].filter(name => flags[name] !== undefined);
+    if (asked.length) {
+      if (refuseIfUnreadable()) return;
+      const wrong = [];
+      if (flags.profile !== undefined && !Object.hasOwn(HOOK_PROFILES, flags.profile)) wrong.push(`Profil inconnu : ${flags.profile === true ? '(aucun)' : flags.profile}. Profils : ${Object.keys(HOOK_PROFILES).join(', ')}.`);
+      for (const name of ['disable', 'enable']) {
+        if (flags[name] !== undefined && !HOOK_NAMES.includes(flags[name])) wrong.push(`Hook inconnu : ${flags[name] === true ? '(aucun)' : flags[name]}. Hooks : ${HOOK_NAMES.join(', ')}.`);
+      }
+      if (wrong.length) {
+        process.exitCode = 1;
+        return out(wrong.join('\n'));
+      }
+      const current = loadSettings();
+      const disabled = new Set(current.hooks.disabled);
+      if (flags.disable) disabled.add(flags.disable);
+      if (flags.enable) disabled.delete(flags.enable);
+      const saved = saveSettings({ ...current, hooks: { profile: flags.profile ?? current.hooks.profile, disabled: [...disabled] } });
+      bootstrap();
+      if (!hookActive(saved, 'memory-watcher')) await watcher(m => m.stopWatcher());
+      else if (hasConsent()) await watcher(m => m.ensureWatcher(saved));
+    }
+    const info = hooksInfo(loadSettings());
+    if (flags.json) return json({ file: settingsFile(), ...info, profiles: Object.keys(HOOK_PROFILES), names: HOOK_NAMES });
+    out(hooksLine(info));
   },
 
   async purge({ flags }) {
@@ -385,6 +427,7 @@ const commands = {
       'Commandes : status, usage [--days N], report [--open], review [--done], export [--days N],',
       '            consent [--yes|--no|--status] [--json], pause, resume, purge [--yes],',
       '            settings [set <clé> <valeur>], uninstall [--purge],',
+      '            hooks [--profile off|minimal|standard] [--disable <hook>] [--enable <hook>] [--json],',
       '            catch-up, machine, watcher [status|start|stop], doctor',
     ].join('\n'));
   },
@@ -405,7 +448,7 @@ export async function main(argv = process.argv.slice(2)) {
       });
     }
   }
-  if (!isUninstalled()) {
+  if (!PASSIVE_COMMANDS.has(name) && !isUninstalled()) {
     try {
       migrate();
     } catch { /* tried again at the next run */ }

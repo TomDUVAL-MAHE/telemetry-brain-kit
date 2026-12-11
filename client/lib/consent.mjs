@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readJson, writeJson } from './fsx.mjs';
 import { consentFile } from './paths.mjs';
-import { loadSettings } from './settings.mjs';
+import { hookActive, loadSettings } from './settings.mjs';
 
 const PACKAGE_FILE = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'package.json');
 const ANSWERS = new Set(['accepted', 'refused']);
@@ -42,8 +42,9 @@ export function recordConsent(accepted, now = Date.now()) {
   return readConsent();
 }
 
-// What the memory watcher reads at every tick: without consent it behaves as if paused.
+// What the memory watcher reads at every tick: without consent, or with its hook cut, it
+// behaves as if paused.
 export function recordingSettings() {
   const settings = loadSettings();
-  return hasConsent() ? settings : { ...settings, enabled: false };
+  return hasConsent() && hookActive(settings, 'memory-watcher') ? settings : { ...settings, enabled: false };
 }

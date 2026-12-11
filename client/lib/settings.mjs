@@ -1,6 +1,19 @@
 import { readJson, statSafe, writeJson } from './fsx.mjs';
 import { settingsFile } from './paths.mjs';
 
+// The names under which each hook of the plugin can be cut. They are part of the settings file
+// and of the command line: never rename one.
+//   session-start   catch-up of the cards and weekly review reminder, at the start of a session
+//   session-end     card of the session that just ended
+//   heavy-guard     refusal of heavy or uncapped commands before they run
+//   memory-watcher  start of the memory watcher and relay of its notices; cut, the watcher stops
+export const HOOK_NAMES = Object.freeze(['session-start', 'session-end', 'heavy-guard', 'memory-watcher']);
+export const HOOK_PROFILES = Object.freeze({
+  off: Object.freeze([]),
+  minimal: Object.freeze(['session-end']),
+  standard: HOOK_NAMES,
+});
+
 export const DEFAULT_SETTINGS = Object.freeze({
   version: 1,
   enabled: true,
@@ -9,6 +22,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   include_paths: [],
   exclude_paths: [],
   weekly_review: { reminder: true, every_days: 7 },
+  hooks: { profile: 'standard', disabled: [] },
   heavy_guard: { enabled: true, max_workers: 2, max_heavy: 1 },
   memory_watcher: {
     enabled: 'auto',
@@ -43,6 +57,8 @@ export function normalizeSettings(raw) {
   merged.enabled = merged.enabled !== false;
   if (merged.prompt_excerpts !== 'short') merged.prompt_excerpts = 'none';
   merged.retention_days = Math.max(0, Math.floor(merged.retention_days));
+  if (!Object.hasOwn(HOOK_PROFILES, merged.hooks.profile)) merged.hooks.profile = 'standard';
+  merged.hooks.disabled = HOOK_NAMES.filter(name => merged.hooks.disabled.includes(name));
   merged.heavy_guard.enabled = merged.heavy_guard.enabled !== false;
   merged.heavy_guard.max_workers = Math.max(1, Math.floor(merged.heavy_guard.max_workers));
   merged.heavy_guard.max_heavy = Math.max(0, Math.floor(merged.heavy_guard.max_heavy));
@@ -78,6 +94,18 @@ export function saveSettings(settings) {
 export function ensureSettingsFile() {
   if (!statSafe(settingsFile())) saveSettings(DEFAULT_SETTINGS);
   return loadSettings();
+}
+
+// A hook acts when its profile includes it and it is not cut by name. Consent and pause are
+// checked before, by the callers.
+export function hookActive(settings, name) {
+  const hooks = settings && isPlainObject(settings.hooks) ? settings.hooks : {};
+  const profile = HOOK_PROFILES[hooks.profile] || HOOK_PROFILES.standard;
+  return profile.includes(name) && !(Array.isArray(hooks.disabled) && hooks.disabled.includes(name));
+}
+
+export function activeHooks(settings) {
+  return HOOK_NAMES.filter(name => hookActive(settings, name));
 }
 
 function normalizePath(p) {
