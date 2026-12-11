@@ -89,6 +89,11 @@ export function reportFile(base = cardsDir()) {
   return join(base, 'index.html');
 }
 
+// Recurring corrections, schema in docs/instincts-schema.md.
+export function instinctsFile(base = cardsDir()) {
+  return join(base, 'instincts.json');
+}
+
 export function machineFile(base = cardsDir()) {
   return join(base, 'machine.json');
 }

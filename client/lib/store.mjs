@@ -292,10 +292,12 @@ export function readCards({ since = null, until = null, base = cardsDir() } = {}
 export function scrubPromptText({ base = cardsDir() } = {}) {
   let scrubbed = 0;
   for (const card of readCards({ base })) {
-    if (!card.conversation.subject && !card.conversation.excerpts.length && card.conversation.excerpts_kept === false) continue;
+    const refs = card.conversation.correction_refs || [];
+    if (!card.conversation.subject && !card.conversation.excerpts.length && card.conversation.excerpts_kept === false && refs.every(r => !r.text)) continue;
     card.conversation.subject = null;
     card.conversation.excerpts = [];
     card.conversation.excerpts_kept = false;
+    if (refs.length) card.conversation.correction_refs = refs.map(r => ({ ...r, text: null }));
     writeJson(cardFile(base, card.session_id), card);
     scrubbed++;
   }
@@ -309,9 +311,13 @@ export function redactStoredText({ base = cardsDir() } = {}) {
   for (const card of readCards({ base })) {
     const subject = redact(card.conversation.subject);
     const excerpts = card.conversation.excerpts.map(e => ({ ...e, text: redact(e.text) }));
-    if (subject === card.conversation.subject && excerpts.every((e, i) => e.text === card.conversation.excerpts[i].text)) continue;
+    const before = card.conversation.correction_refs || [];
+    const refs = before.map(r => ({ ...r, text: redact(r.text) }));
+    if (subject === card.conversation.subject && excerpts.every((e, i) => e.text === card.conversation.excerpts[i].text)
+      && refs.every((r, i) => r.text === before[i].text)) continue;
     card.conversation.subject = subject;
     card.conversation.excerpts = excerpts;
+    if (refs.length) card.conversation.correction_refs = refs;
     writeJson(cardFile(base, card.session_id), card);
     changed++;
   }
@@ -346,7 +352,7 @@ export function applyRetention(settings, { base = cardsDir(), now = Date.now() }
 export function purgeCards({ base = cardsDir(), now = Date.now() } = {}) {
   const removed = readCards({ base }).length;
   for (const name of ['sessions', 'reviews', 'exports']) rmSync(join(base, name), { recursive: true, force: true });
-  for (const name of ['index.html', 'machine.json']) rmSync(join(base, name), { force: true });
+  for (const name of ['index.html', 'machine.json', 'instincts.json']) rmSync(join(base, name), { force: true });
   mkdirSync(sessionCardsDir(base), { recursive: true });
   updateIndex(index => {
     index.sessions = {};

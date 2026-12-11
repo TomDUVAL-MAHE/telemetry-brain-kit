@@ -12,10 +12,11 @@ import { hasConsent, readConsent, recordConsent, recordingSettings } from './lib
 import { writeReport } from '../report/render.mjs';
 import { writeExport } from './lib/export.mjs';
 import { isMainModule, readJson, sleepSync, statSafe } from './lib/fsx.mjs';
+import { decideInstinct, readInstincts, scrubInstinctText, updateInstincts } from './lib/instincts.mjs';
 import { collectMachineSnapshot, installedSkills, refreshMachineSnapshot } from './lib/machine.mjs';
 import { migrate } from './lib/migrate.mjs';
 import {
-  brainPath, cardsDir, claudeProjectsDir, consentFile, contractFile, kitDir, machineFile, reportFile, settingsFile, stateDir,
+  brainPath, cardsDir, claudeProjectsDir, consentFile, contractFile, instinctsFile, kitDir, machineFile, reportFile, settingsFile, stateDir,
 } from './lib/paths.mjs';
 import { buildReview, readGuardLog } from './lib/review.mjs';
 import { activeHooks, DEFAULT_SETTINGS, HOOK_NAMES, HOOK_PROFILES, hookActive, loadSettings, saveSettings } from './lib/settings.mjs';
@@ -59,6 +60,7 @@ async function refresh(settings, { budgetMs = 15000 } = {}) {
   applyRetention(settings);
   if (settings.prompt_excerpts === 'none') scrubPromptText();
   else redactStoredText();
+  updateInstincts(settings);
   await refreshMachineSnapshot({ maxAgeHours: 24 });
   writeReport();
   return caught;
@@ -117,6 +119,30 @@ function parseValue(raw) {
   } catch {
     return raw;
   }
+}
+
+const STATUS_WORDS = { candidate: 'candidate', proposed: 'proposée', accepted: 'acceptée', rejected: 'refusée' };
+
+function instinctLine(instinct) {
+  const where = instinct.scope === 'global' ? `${instinct.projects.length} projets` : `projet ${instinct.project || 'inconnu'}`;
+  const last = instinct.last_seen ? `, dernière le ${frenchDay(instinct.last_seen)}` : '';
+  const lines = [`- ${instinct.id} [${STATUS_WORDS[instinct.status] || instinct.status}] ${instinct.family} : ${count(instinct.occurrences, 'fois', 'fois')} dans ${count(instinct.sessions, 'session', 'sessions')}, ${where}, confiance ${instinct.confidence}${last}.`];
+  if (instinct.sample) lines.push(`  Exemple : ${instinct.sample}`);
+  if (instinct.rule) lines.push(`  Règle : ${instinct.rule}`);
+  return lines.join('\n');
+}
+
+// The full path of each log is added for the weekly review only: it carries the account name,
+// so it never goes into the instincts file.
+function withTranscripts(saved) {
+  const sessions = loadIndex().sessions;
+  return {
+    ...saved,
+    instincts: saved.instincts.map(instinct => ({
+      ...instinct,
+      refs: instinct.refs.map(ref => ({ ...ref, transcript: (sessions[ref.session_id] && sessions[ref.session_id].file) || null })),
+    })),
+  };
 }
 
 const PROFILE_WORDS = { off: 'aucun hook', minimal: 'fiche de fin de session seulement', standard: 'tous les hooks' };
@@ -237,6 +263,41 @@ const commands = {
     json({ json: written.json, markdown: written.markdown, window });
   },
 
+  // Recurring corrections. A decision is the person's own: the weekly review calls --accept
+  // only after an explicit yes on the wording.
+  async instincts({ flags }) {
+    const { settings } = bootstrap();
+    if (flags.accept !== undefined || flags.reject !== undefined) {
+      const fail = text => {
+        process.exitCode = 1;
+        out(text);
+      };
+      if (!hasConsent()) return fail("Rien n'est enregistré sans votre accord à la télémétrie : consent --yes.");
+      if (flags.accept !== undefined && flags.reject !== undefined) return fail('Choisissez --accept ou --reject, pas les deux.');
+      const accept = flags.accept !== undefined;
+      const id = accept ? flags.accept : flags.reject;
+      if (typeof id !== 'string') return fail(`Indiquez l'identifiant : instincts --${accept ? 'accept' : 'reject'} <id>.`);
+      if (accept && (typeof flags.rule !== 'string' || !flags.rule.trim())) return fail('Indiquez le texte de la règle : instincts --accept <id> --rule "<texte>".');
+      const result = decideInstinct(id, { accept, rule: accept ? flags.rule.trim() : null });
+      if (result.error === 'unknown') return fail(`Aucune correction récurrente ne porte l'identifiant ${id}. La liste : instincts.`);
+      if (result.error === 'decided') return fail(`${id} est déjà ${STATUS_WORDS[result.instinct.status]}, le ${frenchDay(result.instinct.decided_at || new Date().toISOString())}.`);
+      writeReport();
+      if (flags.json) return json(result.instinct);
+      return out(accept
+        ? `Règle enregistrée pour ${id} : ${result.instinct.rule}\nElle reste dans ${instinctsFile()} ; le skill learn du second cerveau peut la ranger.`
+        : `${id} refusée : elle ne sera plus proposée. Une correction du même genre qui reviendrait ouvrira une nouvelle entrée.`);
+    }
+    await refresh(settings);
+    const saved = readInstincts() || { schema: 1, updated_at: null, excerpts_kept: settings.prompt_excerpts !== 'none', promotion: null, instincts: [] };
+    if (flags.json) return json({ file: instinctsFile(), ...withTranscripts(saved) });
+    const by = status => saved.instincts.filter(i => i.status === status).length;
+    out([
+      `Corrections récurrentes : ${by('proposed')} proposées, ${by('candidate')} candidates, ${by('accepted')} acceptées, ${by('rejected')} refusées.`,
+      `Fichier : ${instinctsFile()}`,
+      ...saved.instincts.map(instinctLine),
+    ].join('\n'));
+  },
+
   async pause() {
     bootstrap();
     if (refuseIfUnreadable()) return;
@@ -314,11 +375,11 @@ const commands = {
     bootstrap();
     if (!flags.yes) {
       const cards = readCards().length;
-      return out(`Rien n'a été supprimé. La purge retirerait ${count(cards, 'fiche', 'fiches')}, avec la page de lecture, les revues et les exports. Relancez avec --yes pour confirmer.`);
+      return out(`Rien n'a été supprimé. La purge retirerait ${count(cards, 'fiche', 'fiches')}, avec la page de lecture, les corrections récurrentes, les revues et les exports. Relancez avec --yes pour confirmer.`);
     }
     const removed = purgeCards();
     for (const name of ['guard-log.jsonl', 'watcher.log', 'watcher-peaks.json']) rmSync(join(stateDir(), name), { force: true });
-    out(`Purge faite : ${count(removed, 'fiche supprimée', 'fiches supprimées')}, avec la page de lecture, les revues et les exports. Les réglages sont gardés.`);
+    out(`Purge faite : ${count(removed, 'fiche supprimée', 'fiches supprimées')}, avec la page de lecture, les corrections récurrentes, les revues et les exports. Les réglages sont gardés.`);
   },
 
   async settings({ positional }) {
@@ -334,6 +395,7 @@ const commands = {
       const result = { file: settingsFile(), [key]: getDotted(saved, key) };
       if (saved.prompt_excerpts === 'none') {
         result.cards_cleaned = scrubPromptText();
+        scrubInstinctText();
         writeReport();
       }
       return json(result);
@@ -353,13 +415,13 @@ const commands = {
     if (flags.purge) {
       const cards = cardsDir();
       for (const name of ['sessions', 'reviews', 'exports']) rmSync(join(cards, name), { recursive: true, force: true });
-      for (const name of ['index.html', 'machine.json', 'README.md']) rmSync(join(cards, name), { force: true });
+      for (const name of ['index.html', 'machine.json', 'instincts.json', 'README.md']) rmSync(join(cards, name), { force: true });
       try {
         if (!readdirSync(cards).length) rmSync(cards, { recursive: true, force: true });
       } catch { /* already gone */ }
       rmSync(stateDir(), { recursive: true, force: true });
       rmSync(settingsFile(), { force: true });
-      lines.push("Les fiches, la page de lecture, les réglages et l'état interne sont supprimés.");
+      lines.push("Les fiches, la page de lecture, les corrections récurrentes, les réglages et l'état interne sont supprimés.");
     } else lines.push(`Les fiches restent dans ${cardsDir()}. Pour les supprimer aussi : relancez avec --purge.`);
     markUninstalled(flags.purge ? new Date().toISOString() : previousPurge);
     lines.push(`Il reste à retirer le plugin lui-même : /plugin uninstall ${INSTALL_ID}`);
@@ -427,6 +489,7 @@ const commands = {
       'Commandes : status, usage [--days N], report [--open], review [--done], export [--days N],',
       '            consent [--yes|--no|--status] [--json], pause, resume, purge [--yes],',
       '            settings [set <clé> <valeur>], uninstall [--purge],',
+      '            instincts [--json] [--accept <id> --rule "<texte>"] [--reject <id>],',
       '            hooks [--profile off|minimal|standard] [--disable <hook>] [--enable <hook>] [--json],',
       '            catch-up, machine, watcher [status|start|stop], doctor',
     ].join('\n'));

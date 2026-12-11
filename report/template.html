@@ -94,6 +94,7 @@ dd { margin: 0; overflow-wrap: anywhere; }
   var PERIODS = [['7', '7 jours'], ['30', '30 jours'], ['90', '90 jours'], ['all', 'Tout']];
   var current = '7';
   var nf = new Intl.NumberFormat('fr-FR');
+  var FAMILIES = { already_said: 'Déjà dit', misunderstood: 'Mal compris', not_what_i_asked: 'Pas ce qui était demandé', still_failing: 'Toujours en échec', undo: 'Retour en arrière', wrong: "C'est faux", flat_no: 'Non, tout court' };
   var nf1 = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
 
   function el(tag, attrs, children) {
@@ -261,6 +262,26 @@ dd { margin: 0; overflow-wrap: anywhere; }
           view.excerpts.map(function (e) { return [fullDay(e.date), e.project, e.text, num(e.responses_after)]; }))]) : null,
         el('p', { class: 'note', text: DATA.settings.prompt_excerpts === 'none' ? "Aucun extrait de prompt n'est gardé (réglage prompt_excerpts)." : 'Les extraits gardés sont courts et restent dans les fiches de ce poste. Le réglage prompt_excerpts permet de ne plus en garder aucun.' })
       ]));
+
+      var inst = DATA.instincts;
+      if (inst && inst.total) {
+        var withSample = inst.open.some(function (x) { return x.sample; });
+        var headers = [{ t: 'Genre de correction' }, { t: 'Statut' }, { t: 'Fois', n: 1 }, { t: 'Sessions', n: 1 }, { t: 'Projets', n: 1 }, { t: 'Confiance', n: 1 }];
+        if (withSample) headers.push({ t: 'Exemple', s: 1 });
+        app.appendChild(section('Corrections récurrentes', "Les corrections qui reviennent d'une session à l'autre, sur toute la durée gardée. La revue de la semaine propose d'en tirer une règle ; rien n'est retenu sans votre accord.", [
+          el('div', { class: 'grid tiles' }, [
+            tile('Proposées', num(inst.counts.proposed), 'à voir en revue'),
+            tile('Candidates', num(inst.counts.candidate), 'pas encore assez fréquentes'),
+            tile('Règles acceptées', num(inst.counts.accepted)),
+            tile('Refusées', num(inst.counts.rejected))
+          ]),
+          inst.open.length ? el('div', { class: 'card', style: 'margin-top:14px' }, [table(headers, inst.open.map(function (x) {
+            var row = [FAMILIES[x.family] || x.family, x.status === 'proposed' ? 'proposée' : 'candidate', num(x.occurrences), num(x.sessions), num(x.projects), String(x.confidence).replace('.', ',')];
+            if (withSample) row.push(x.sample || '');
+            return row;
+          }))]) : null
+        ]));
+      }
 
       var b = s.brain;
       app.appendChild(section('Mon second cerveau et mon contexte', null, [el('div', { class: 'grid tiles' }, [

@@ -13,6 +13,7 @@ export const ACTIVE_GAP_MS = 5 * 60 * 1000;
 export const DORMANT_GAP_MS = 90 * 60 * 1000;
 
 const MAX_EXCERPTS = 10;
+const MAX_CORRECTION_REFS = 50;
 const MAX_NAMED_TOOLS = 40;
 const MAX_BRAIN_FILES = 30;
 const READ_TOOLS = new Set(['Read', 'Grep', 'Glob', 'NotebookRead', 'LS']);
@@ -108,6 +109,7 @@ export function buildCard(trace, context = {}) {
   const promptLengths = [];
   const conversation = { corrections: 0, rephrasings: 0, validations: 0 };
   const excerpts = [];
+  const correctionRefs = [];
   let openCost = null;
   let previousHumanText = null;
   let firstHumanText = null;
@@ -183,7 +185,12 @@ export function buildCard(trace, context = {}) {
         }
         const verdict = classifyPrompt(event.text, previousHumanText);
         previousHumanText = event.text;
-        if (verdict.correction) conversation.corrections++;
+        if (verdict.correction) {
+          conversation.corrections++;
+          if (correctionRefs.length < MAX_CORRECTION_REFS) {
+            correctionRefs.push({ at: event.t !== null && event.t !== undefined ? new Date(event.t).toISOString() : null, family: verdict.family, text: keepExcerpts ? excerpt(redact(event.text)) : null });
+          }
+        }
         if (verdict.rephrasing) conversation.rephrasings++;
         if (verdict.validation) conversation.validations++;
         if (verdict.correction || verdict.rephrasing) {
@@ -342,6 +349,7 @@ export function buildCard(trace, context = {}) {
         ? excerpts.map(e => ({ kind: e.kind, text: excerpt(redact(e.text)), responses_after: e.responses, active_min_after: minutes(e.ms) }))
         : [],
       excerpts_kept: keepExcerpts,
+      correction_refs: correctionRefs,
     },
     tools: {
       total: toolsTotal,
