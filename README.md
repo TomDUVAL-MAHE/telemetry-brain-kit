@@ -220,4 +220,6 @@ Le plugin est libre pour un usage personnel et non commercial. Dans une entrepri
 
 [PolyForm Noncommercial 1.0.0](LICENSE). Copyright (c) 2026 Tom Duval-Mahé.
 
+Required Notice: Copyright 2026 Tom Duval-Mahé (https://github.com/TomDUVAL-MAHE/telemetry-brain-kit)
+
 L'usage est gratuit pour un usage non commercial. **L'usage par une entreprise demande une licence commerciale, accordée par écrit par l'auteur : voir [COMMERCIAL.md](COMMERCIAL.md).**
