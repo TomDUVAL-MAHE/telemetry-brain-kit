@@ -33,6 +33,7 @@ Tu montres à la personne ce que le plugin telemetry-brain-kit a relevé sur son
 
 - Chaque chiffre vient de la sortie de la commande. Tu n'estimes rien, tu n'arrondis pas au jugé, tu ne compares pas à d'autres personnes.
 - Tu décris, tu ne juges pas la personne. Les compteurs de corrections et de validations viennent de motifs de mots simples : dis-le si elle s'en étonne.
+- Si `consent` vaut `pending` ou `refused`, dis que rien n'est relevé sans son accord, et qu'elle peut le donner avec le skill `telemetry` (« accepte la télémétrie »). N'accepte pas à sa place.
 - Si `enabled` est faux, dis que la télémétrie est en pause et que les chiffres s'arrêtent à la pause.
 - Si `summary.totals.sessions` vaut 0, dis-le simplement : une fiche est écrite à la fin de chaque session, et au début de la suivante si la fin a été manquée.
 - Si la commande échoue, donne l'erreur telle quelle et propose le diagnostic : `node "${CLAUDE_PLUGIN_ROOT}/client/cli.mjs" doctor`.

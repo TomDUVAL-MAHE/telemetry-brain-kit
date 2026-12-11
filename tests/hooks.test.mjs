@@ -17,6 +17,7 @@ const hooks = JSON.parse(readFileSync(join(ROOT, 'hooks', 'hooks.json'), 'utf8')
 let sandbox;
 beforeEach(() => {
   sandbox = makeSandbox();
+  sandbox.consent();
 });
 afterEach(() => sandbox.cleanup());
 

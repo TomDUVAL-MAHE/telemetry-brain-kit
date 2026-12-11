@@ -24,7 +24,17 @@ claude plugin marketplace add TomDUVAL-MAHE/telemetry-brain-kit
 claude plugin install telemetry-brain-kit@telemetry-brain-kit
 ```
 
-Puis demandez à l'assistant : « mon usage ». Au premier lancement, le plugin lit les sessions encore présentes sur le poste et écrit leurs fiches : vous avez un premier relevé tout de suite.
+Rien n'est relevé tant que vous n'avez pas donné votre accord. Au début de chaque nouvelle session, une ligne vous le demande : elle dit ce que le plugin écrirait et où. Répondez à l'assistant « accepte la télémétrie » ou « refuse la télémétrie ». Dans un terminal, ou depuis l'installeur de brain-kit qui recueille déjà cet accord :
+
+```
+node <dossier du plugin>/client/cli.mjs consent --yes    # accepter
+node <dossier du plugin>/client/cli.mjs consent --no     # refuser
+node <dossier du plugin>/client/cli.mjs consent --status # voir l'état (--json pour un script)
+```
+
+L'accord est gardé avec sa date et la version du plugin. Une installation plus ancienne, qui relevait sans avoir demandé, redemande l'accord et ne relève plus rien d'ici là.
+
+Une fois l'accord donné, demandez « mon usage » : le plugin lit les sessions encore présentes sur le poste et écrit leurs fiches, vous avez un premier relevé tout de suite.
 
 ## Ce qui est relevé
 
@@ -51,7 +61,7 @@ Par défaut, aucun texte de prompt n'est gardé. Pour garder des extraits courts
 |---|---|
 | Les fiches et la page de lecture | `<votre cerveau>/system/telemetry/` si un second cerveau est installé, sinon `~/.brain-kit/telemetry/` |
 | Les réglages, lisibles et modifiables à la main | `~/.brain-kit/telemetry-settings.json` |
-| L'état interne (index, journaux des gardes) | `~/.brain-kit/telemetry-state/` |
+| L'état interne (index, journaux des gardes, votre accord) | `~/.brain-kit/telemetry-state/` |
 
 Dans un second cerveau, le dossier `system/telemetry/` est ignoré par git : les fiches ne partent pas avec vos notes.
 
@@ -96,11 +106,14 @@ Dites « télémétrie » à l'assistant, ou utilisez `/telemetry-brain-kit:tele
 | Vous voulez | Dites |
 |---|---|
 | Savoir où vous en êtes | « télémétrie, où j'en suis » |
+| Donner ou retirer votre accord | « accepte la télémétrie », « refuse la télémétrie » |
 | Mettre en pause, reprendre | « mets la télémétrie en pause », « reprends la télémétrie » |
 | Effacer vos fiches | « purge mes fiches » |
 | Exporter un résumé à montrer | « exporte mon usage » : un résumé agrégé, sans texte de prompt, sans chemin, sans nom de projet, de connecteur ni de skill |
 | Régler | « télémétrie, garde les fiches 90 jours », « ne relève que ce dossier » |
 | Vérifier l'installation | « télémétrie, diagnostic » |
+
+Refuser l'accord n'efface rien : le relevé s'arrête, les fiches déjà écrites restent, et la purge reste le moyen de les effacer. Comme pendant une pause, ce qui se passe entre un refus et un nouvel accord n'est jamais relevé.
 
 Pendant une pause, rien n'est relevé et les deux gardes mémoire sont arrêtés. Ce qui se passe pendant une pause n'est jamais relevé, même après la reprise, et même dans une session commencée avant la pause ou poursuivie après. Une purge vaut pour tout ce qui la précède : une session qui continue après la purge ne garde que la suite.
 
@@ -127,7 +140,7 @@ Si le fichier de réglages devient illisible après une modification à la main,
 
 Dans cet ordre :
 
-1. « désinstalle la télémétrie » : le plugin cesse de se signaler au second cerveau, qui reprend son propre relevé à la demande. Vos fiches restent, sauf si vous demandez de tout effacer.
+1. « désinstalle la télémétrie » : le plugin cesse de se signaler au second cerveau, qui reprend son propre relevé à la demande. Vos fiches restent, sauf si vous demandez de tout effacer : votre accord est alors effacé aussi, et sera redemandé.
 2. `/plugin uninstall telemetry-brain-kit@telemetry-brain-kit`
 
 Entre les deux étapes, le plugin est encore installé mais ne relève plus rien : un petit fichier, `~/.brain-kit/telemetry-uninstalled.json`, le lui interdit. Si vous redemandez « mon usage » ou « télémétrie », le relevé reprend.

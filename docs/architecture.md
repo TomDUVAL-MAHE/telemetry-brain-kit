@@ -73,10 +73,14 @@ Facts about Claude Code logs the reader relies on (checked on real logs, structu
 
 | Event | What happens |
 |---|---|
-| `SessionStart` | Sets the plugin up (folders, settings, contract file), starts the detached worker for a catch-up, starts the memory watcher where it is on, and adds one line to the context when the weekly review is due. |
+| `SessionStart` | Sets the plugin up (folders, settings, contract file), starts the detached worker for a catch-up, starts the memory watcher where it is on, and adds one line to the context when the weekly review is due. Without consent it does none of this: on a fresh start (`source` `startup`) it shows one line asking for consent, and writes nothing. |
 | `SessionEnd` | Starts the detached worker with the ending session's log, and returns at once. The tool gives end-of-session hooks about 1.5 seconds; a plugin cannot raise that. |
 | `PreToolUse` (`Bash`, `PowerShell`) | Heavy-command guard. |
 | `PostToolUse`, `PostToolUseFailure` (`Bash`, `PowerShell`) | Relays the memory watcher's stop notices to the right session. |
+
+### Consent
+
+`telemetry-state/consent.json` holds `{ "version": 1, "consent": "accepted" | "refused", "at": "<ISO date>", "plugin_version": "<package.json version>" }`, written by `cli.mjs consent --yes | --no`. No file means no answer yet: a new install, an install from before consent existed, or one whose state was purged at uninstall. Until the answer is `accepted`, every hook returns at once, the worker skips, the CLI builds no card, the memory watcher behaves as if paused, and the contract file says `enabled: false`. A refusal keeps every file; when it is followed by an acceptance, the time in between is added to the index as a pause, so it is never recorded. `consent --status` and `consent --no` do not lift an uninstall; `consent --yes` does.
 
 The catch-up rebuilds the card of every log whose size or modification time changed since it was last read. It is the normal path and the safety net at once: a session whose end hook never ran (crash, power loss, app closed) gets its card at the next session start, or at the next command of the plugin.
 
@@ -87,10 +91,10 @@ Every entry point (hook, worker, CLI) calls `bootstrap()`, so a plugin installed
 | Path | Written by | Content |
 |---|---|---|
 | `~/.brain-kit/config.json` | the brain installer | `{ "version": 1, "brain_path": "…" }`. Read-only here. |
-| `~/.brain-kit/telemetry.json` | this plugin | `{ "version": 1, "enabled": true, "cards_path": "…" }`. Tells the brain's own skills to hand over. `enabled` is `false` while paused; the file is removed by `uninstall`. |
+| `~/.brain-kit/telemetry.json` | this plugin | `{ "version": 1, "enabled": true, "cards_path": "…" }`. Tells the brain's own skills to hand over. `enabled` is `false` while paused or without consent; the file is removed by `uninstall`. |
 | `~/.brain-kit/telemetry-settings.json` | this plugin, and the person | Settings, written in full so they can be read and edited by hand. A file that no longer parses is never replaced: the plugin stays paused, with no prompt text, until it is repaired or removed. |
 | `~/.brain-kit/telemetry-uninstalled.json` | this plugin | Left by `uninstall`. While it exists, hooks and the worker do nothing, so a plugin that is still installed cannot rebuild what was removed. Any other explicit command removes it. |
-| `~/.brain-kit/telemetry-state/` | this plugin | `index.json` (which log gave which card, last review, pauses, purge date), locks, `guard-log.jsonl`, watcher files. |
+| `~/.brain-kit/telemetry-state/` | this plugin | `consent.json`, `index.json` (which log gave which card, last review, pauses, purge date), locks, `guard-log.jsonl`, watcher files. |
 | `<brain>/system/telemetry/` or `~/.brain-kit/telemetry/` | this plugin | `sessions/*.json`, `index.html`, `machine.json`, `reviews/`, `exports/`. |
 
 `TELEMETRY_BRAIN_KIT_HOME` replaces the home directory for everything under `.brain-kit` (tests and trials). `CLAUDE_CONFIG_DIR` is honored for the location of the session logs.
@@ -102,5 +106,6 @@ Every entry point (hook, worker, CLI) calls `bootstrap()`, so a plugin installed
 - Prompt text kept in a card is masked first: keys, tokens, passwords, emails, home folders (`tests/redact.test.mjs`, `tests/card.test.mjs`, `tests/cli.test.mjs`).
 - The export holds no prompt text, path, project name or session id (`tests/cli.test.mjs`).
 - The page loads nothing: no remote address, no outside resource, and a content security policy of `default-src 'none'` (`tests/report.test.mjs`).
+- Without consent the hooks write nothing and record nothing, an older install is asked again, and a refusal keeps the cards (`tests/consent.test.mjs`).
 - A purge is not undone by the next catch-up; events that happened during a pause are dropped before a card is built; after an uninstall the hooks rebuild nothing (`tests/store.test.mjs`, `tests/cli.test.mjs`).
 - Turning excerpts off also removes the prompt text already written in cards and in the page (`tests/cli.test.mjs`).

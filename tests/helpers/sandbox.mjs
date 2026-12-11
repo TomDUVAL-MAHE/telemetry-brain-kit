@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { sleepSync } from '../../client/lib/fsx.mjs';
 import { makeTempDir, removeDir } from './transcript.mjs';
@@ -22,6 +22,11 @@ export function makeSandbox() {
     kitDir: join(home, '.brain-kit'),
     stateDir: join(home, '.brain-kit', 'telemetry-state'),
     childEnv: { ...process.env, ...overrides, HOME: home, USERPROFILE: home },
+    // Nothing is recorded without the person's consent: most tests start from a yes.
+    consent(answer = 'accepted', at = new Date().toISOString()) {
+      mkdirSync(this.stateDir, { recursive: true });
+      writeFileSync(join(this.stateDir, 'consent.json'), JSON.stringify({ version: 1, consent: answer, at, plugin_version: '0.0.0-test' }));
+    },
     use() {
       for (const [key, value] of Object.entries(overrides)) {
         saved[key] = process.env[key];

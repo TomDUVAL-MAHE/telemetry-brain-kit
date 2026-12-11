@@ -14,6 +14,7 @@ let sandbox;
 beforeEach(() => {
   sandbox = makeSandbox();
   sandbox.use();
+  sandbox.consent();
 });
 afterEach(() => sandbox.cleanup());
 

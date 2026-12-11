@@ -7,13 +7,14 @@ import { readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { aggregate, sessionRows } from './lib/aggregate.mjs';
 import { listProcesses } from './guard/processes.mjs';
-import { bootstrap, markUninstalled, reactivate } from './lib/bootstrap.mjs';
+import { bootstrap, isUninstalled, markUninstalled, reactivate } from './lib/bootstrap.mjs';
+import { hasConsent, readConsent, recordConsent } from './lib/consent.mjs';
 import { writeReport } from '../report/render.mjs';
 import { writeExport } from './lib/export.mjs';
 import { isMainModule, readJson, sleepSync, statSafe } from './lib/fsx.mjs';
 import { collectMachineSnapshot, installedSkills, refreshMachineSnapshot } from './lib/machine.mjs';
 import {
-  brainPath, cardsDir, claudeProjectsDir, contractFile, kitDir, machineFile, reportFile, settingsFile, stateDir,
+  brainPath, cardsDir, claudeProjectsDir, consentFile, contractFile, kitDir, machineFile, reportFile, settingsFile, stateDir,
 } from './lib/paths.mjs';
 import { buildReview, readGuardLog } from './lib/review.mjs';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from './lib/settings.mjs';
@@ -52,7 +53,7 @@ async function watcher(run) {
 // Same work as the detached worker, done inline: a plugin installed in the middle of a
 // session has had no hook yet, and the person expects a first reading right away.
 async function refresh(settings, { budgetMs = 15000 } = {}) {
-  if (!settings.enabled) return { processed: 0, cards: 0, remaining: 0 };
+  if (!settings.enabled || !hasConsent()) return { processed: 0, cards: 0, remaining: 0 };
   const caught = catchUp({ settings, budgetMs });
   applyRetention(settings);
   if (settings.prompt_excerpts === 'none') scrubPromptText();
@@ -69,6 +70,14 @@ function refuseIfUnreadable() {
   out(UNREADABLE());
   process.exitCode = 1;
   return true;
+}
+
+const frenchDay = iso => iso.slice(0, 10).split('-').reverse().join('/');
+
+function consentLine(consent) {
+  if (consent.status === 'accepted') return `Accord : donné le ${frenchDay(consent.at)}${consent.plugin_version ? ` (version ${consent.plugin_version})` : ''}.`;
+  if (consent.status === 'refused') return `Accord : refusé le ${frenchDay(consent.at)}. Rien n'est relevé. Pour accepter : consent --yes.`;
+  return `Accord : pas encore donné. Rien n'est relevé tant qu'il ne l'est pas. Accepter : consent --yes ; refuser : consent --no.`;
 }
 
 function windowOf(flags, defaultDays) {
@@ -120,8 +129,10 @@ const commands = {
     const caught = await refresh(settings);
     const index = loadIndex();
     const all = readCards();
+    const consent = readConsent();
     const status = {
       enabled: settings.enabled,
+      consent,
       cards_folder: cards,
       report: reportFile(),
       settings_file: settingsFile(),
@@ -139,7 +150,8 @@ const commands = {
     if (flags.json) return json({ ...status, settings_unreadable: Boolean(settings.unreadable) });
     if (settings.unreadable) out(UNREADABLE());
     out([
-      `Télémétrie locale : ${status.enabled ? 'active' : 'en pause'}.`,
+      `Télémétrie locale : ${consent.status === 'pending' ? "en attente de votre accord" : consent.status === 'refused' ? 'refusée' : status.enabled ? 'active' : 'en pause'}.`,
+      consentLine(consent),
       `Fiches : ${count(status.sessions_with_card, 'session', 'sessions')}${status.first_card ? `, du ${status.first_card} au ${status.last_card}` : ''}.`,
       `Dossier des fiches : ${status.cards_folder}`,
       `Page de lecture : ${status.report}`,
@@ -158,6 +170,7 @@ const commands = {
     const cards = readCards({ since: window.since, until: window.until });
     json({
       enabled: settings.enabled,
+      consent: readConsent().status,
       report: reportFile(),
       summary: aggregate(cards, window),
       sessions: sessionRows(cards, Number(flags.sessions) || 20),
@@ -226,6 +239,31 @@ const commands = {
     bootstrap();
     await watcher(m => m.ensureWatcher(settings));
     out('Télémétrie reprise : les prochaines sessions auront leur fiche.');
+  },
+
+  // Used by the person through the skill, and by the brain installer once it has the answer.
+  // Refusing keeps what is on disk; a refusal followed by an acceptance works like a pause.
+  async consent({ flags }) {
+    if (flags.yes && flags.no) {
+      process.exitCode = 1;
+      return out('Choisissez --yes ou --no, pas les deux.');
+    }
+    const previous = readConsent();
+    let consent = previous;
+    if (flags.yes || (flags.no && previous.status !== 'refused')) consent = recordConsent(Boolean(flags.yes));
+    if (flags.yes || flags.no) {
+      if (!isUninstalled()) bootstrap();
+      if (flags.yes && previous.status === 'refused' && previous.at) {
+        updateIndex(index => {
+          index.pauses = [...(index.pauses || []), { from: previous.at, to: consent.at }].slice(-200);
+        });
+      }
+      if (flags.no) await watcher(m => m.stopWatcher());
+    }
+    if (flags.json) return json({ ...consent, file: consentFile() });
+    if (flags.yes) return out(`Accord enregistré. Une fiche sera écrite pour chaque session dans ${cardsDir()}, et rien ne sort de ce poste. Pour retirer cet accord : consent --no.`);
+    if (flags.no) return out("Refus enregistré : plus rien n'est relevé et les gardes mémoire sont arrêtés. Les fiches déjà écrites restent sur le poste : « purge mes fiches » pour les effacer.");
+    out(consentLine(consent));
   },
 
   async purge({ flags }) {
@@ -315,6 +353,8 @@ const commands = {
     } catch (error) {
       check('dossiers', false, `écriture impossible dans ${kitDir()} : ${error.code || error.message}`);
     }
+    const consent = readConsent();
+    check('accord', consent.status === 'accepted', consentLine(consent));
     check('réglages', settings && !settings.unreadable, settings && settings.unreadable ? `illisibles, à réparer : ${settingsFile()}` : settingsFile());
     const contract = readJson(contractFile(), null);
     check('contrat', contract && contract.version === 1 && typeof contract.cards_path === 'string', contractFile());
@@ -339,7 +379,8 @@ const commands = {
       'telemetry-brain-kit, télémétrie locale. Rien ne sort du poste.',
       '',
       'Commandes : status, usage [--days N], report [--open], review [--done], export [--days N],',
-      '            pause, resume, purge [--yes], settings [set <clé> <valeur>], uninstall [--purge],',
+      '            consent [--yes|--no|--status] [--json], pause, resume, purge [--yes],',
+      '            settings [set <clé> <valeur>], uninstall [--purge],',
       '            catch-up, machine, watcher [status|start|stop], doctor',
     ].join('\n'));
   },
@@ -349,7 +390,9 @@ export async function main(argv = process.argv.slice(2)) {
   const { positional, flags } = parseArgs(argv);
   const name = positional[0] || 'help';
   const command = commands[name] || commands.help;
-  if (!PASSIVE_COMMANDS.has(name) && commands[name]) {
+  // Only an acceptance brings back an uninstalled plugin: reading or refusing consent does not.
+  const passive = PASSIVE_COMMANDS.has(name) || (name === 'consent' && !flags.yes);
+  if (!passive && commands[name]) {
     const purgedAt = reactivate();
     if (purgedAt) {
       bootstrap();

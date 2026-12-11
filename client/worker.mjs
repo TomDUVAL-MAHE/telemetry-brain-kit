@@ -5,6 +5,7 @@
 import { join } from 'node:path';
 import { refreshMachineSnapshot } from './lib/machine.mjs';
 import { bootstrap, isUninstalled } from './lib/bootstrap.mjs';
+import { hasConsent } from './lib/consent.mjs';
 import { writeReport } from '../report/render.mjs';
 import { isLocked, isMainModule, sleepSync, tryLock, unlock } from './lib/fsx.mjs';
 import { stateDir } from './lib/paths.mjs';
@@ -22,6 +23,7 @@ const LOCK_STALE_MS = 120000;
 // for it, then refreshes the page so it shows the new card.
 export async function runWorker({ transcript = null, budgetMs = 20000 } = {}) {
   if (isUninstalled()) return { skipped: 'uninstalled' };
+  if (!hasConsent()) return { skipped: 'no_consent' };
   const { settings } = bootstrap();
   if (!settings.enabled) return { skipped: 'paused' };
   const ended = transcript ? processSession(transcript, { settings }) : null;

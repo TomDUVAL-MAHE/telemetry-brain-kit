@@ -2,6 +2,7 @@ import { copyFileSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { readJson, statSafe, writeJson, writeText } from './fsx.mjs';
 import { cardsDir, contractFile, kitDir, sessionCardsDir, stateDir, uninstalledFile } from './paths.mjs';
+import { hasConsent } from './consent.mjs';
 import { ensureSettingsFile } from './settings.mjs';
 import { syncPauseState } from './store.mjs';
 
@@ -74,7 +75,7 @@ export function bootstrap() {
   if (previous && typeof previous.cards_path === 'string' && previous.cards_path !== cards) {
     migrated = copyMissingCards(previous.cards_path, cards);
   }
-  const contract = { version: CONTRACT_VERSION, enabled: settings.enabled, cards_path: cards };
+  const contract = { version: CONTRACT_VERSION, enabled: settings.enabled && hasConsent(), cards_path: cards };
   if (!previous || previous.version !== contract.version || previous.enabled !== contract.enabled || previous.cards_path !== contract.cards_path) {
     writeJson(contractFile(), contract);
   }

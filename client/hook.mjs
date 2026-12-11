@@ -54,6 +54,19 @@ export function weeklyReminder(index, settings, now = Date.now()) {
   return `Télémétrie locale (telemetry-brain-kit). ${since} Quand le moment s'y prête, propose à la personne en une ligne de lancer /telemetry-brain-kit:weekly-review. Ne la lance pas sans son accord.`;
 }
 
+// Shown once per session at most: only a fresh start asks, not a resume, a clear or a compaction.
+async function consentNotice(input) {
+  if (input.source && input.source !== 'startup') return null;
+  const { cardsDir } = await import('./lib/paths.mjs');
+  return {
+    systemMessage: `telemetry-brain-kit attend votre accord : s'il est donné, il écrira sur ce poste une fiche par session (durées, nombre de prompts, outils, tokens, sans texte de prompt) dans ${cardsDir()}, et rien ne sortira du poste. Dites « accepte la télémétrie » ou « refuse la télémétrie ».`,
+    hookSpecificOutput: {
+      hookEventName: 'SessionStart',
+      additionalContext: "Télémétrie locale (telemetry-brain-kit) : la personne vient de voir une ligne qui lui demande son accord. Ne réponds pas à sa place : n'accepte et ne refuse qu'après sa réponse explicite, avec le skill telemetry (commande consent).",
+    },
+  };
+}
+
 async function onSessionStart(input) {
   const { bootstrap } = await import('./lib/bootstrap.mjs');
   const { settings } = bootstrap();
@@ -92,6 +105,11 @@ async function onToolEvent(input) {
 export async function handle(input) {
   const { isUninstalled } = await import('./lib/bootstrap.mjs');
   if (isUninstalled()) return null;
+  const { readConsent } = await import('./lib/consent.mjs');
+  const consent = readConsent();
+  if (consent.status !== 'accepted') {
+    return input.hook_event_name === 'SessionStart' && consent.status === 'pending' ? consentNotice(input) : null;
+  }
   switch (input.hook_event_name) {
     case 'SessionStart':
       return onSessionStart(input);

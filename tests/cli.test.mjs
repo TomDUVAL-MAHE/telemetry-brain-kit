@@ -15,6 +15,7 @@ const SECRET = 'carotte-bleue-4821';
 let sandbox;
 beforeEach(() => {
   sandbox = makeSandbox();
+  sandbox.consent();
 });
 afterEach(() => sandbox.cleanup());
 
@@ -264,7 +265,11 @@ test('after an uninstall the hooks rebuild nothing, until the person asks for th
   assert.equal(hook({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'npx jest' }, cwd: sandbox.root }), '');
   assert.deepEqual(left(), ['telemetry-uninstalled.json']);
 
+  assert.match(cli('consent', '--status'), /pas encore donné/);
+  assert.deepEqual(left(), ['telemetry-uninstalled.json']);
   assert.match(cli('status'), /Fiches : 0 session/);
+  assert.equal(readJson(join(sandbox.kitDir, 'telemetry.json')).enabled, false);
+  cli('consent', '--yes');
   assert.equal(readJson(join(sandbox.kitDir, 'telemetry.json')).enabled, true);
   assert.equal(existsSync(join(sandbox.kitDir, 'telemetry-uninstalled.json')), false);
   assert.equal(existsSync(join(sandbox.kitDir, 'telemetry', 'sessions', 'session-cli-0010.json')), false);

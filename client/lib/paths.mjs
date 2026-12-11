@@ -36,6 +36,10 @@ export function stateDir() {
   return join(kitDir(), 'telemetry-state');
 }
 
+export function consentFile() {
+  return join(stateDir(), 'consent.json');
+}
+
 export function claudeConfigDir() {
   return process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
 }

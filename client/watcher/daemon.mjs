@@ -2,6 +2,7 @@
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { isMainModule, readJson, withLock, writeJson } from '../lib/fsx.mjs';
+import { recordingSettings } from '../lib/consent.mjs';
 import { HOME_OVERRIDE_ENV, stateDir as defaultStateDir } from '../lib/paths.mjs';
 import { createWatcher } from './core.mjs';
 import { systemFor } from './platform.mjs';
@@ -170,6 +171,7 @@ export async function main(argv = process.argv.slice(2)) {
     system,
     stateDir: dir,
     stateFile: trial ? TRIAL_STATE_FILE : undefined,
+    readSettings: trial || dryRun ? undefined : recordingSettings,
     dryRun,
     scopePids: args.scopePids,
     overrides: args.overrides,

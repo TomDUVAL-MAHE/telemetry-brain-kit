@@ -1,0 +1,154 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { afterEach, beforeEach, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { readJson } from '../client/lib/fsx.mjs';
+import { makeSandbox } from './helpers/sandbox.mjs';
+import { TranscriptBuilder } from './helpers/transcript.mjs';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const CLI = join(ROOT, 'client', 'cli.mjs');
+const HOOK = join(ROOT, 'client', 'hook.mjs');
+const UNCAPPED = ['npx', 'jest'].join(' ');
+
+let sandbox;
+beforeEach(() => {
+  sandbox = makeSandbox();
+});
+afterEach(() => sandbox.cleanup());
+
+function run(...args) {
+  return spawnSync(process.execPath, [CLI, ...args], { env: sandbox.childEnv, encoding: 'utf8', timeout: 60000 });
+}
+
+function cli(...args) {
+  const result = run(...args);
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  return result.stdout;
+}
+
+function hook(input) {
+  const result = spawnSync(process.execPath, [HOOK], { env: sandbox.childEnv, input: JSON.stringify(input), encoding: 'utf8', timeout: 30000 });
+  assert.equal(result.status, 0, result.stderr);
+  sandbox.waitForWorker();
+  return result.stdout;
+}
+
+function writeSession(id, start = new Date(Date.now() - 3600 * 1000).toISOString()) {
+  const b = new TranscriptBuilder({ sessionId: id, start });
+  b.human('Ajoute un bouton export, les tests doivent passer').wait(0.01).response();
+  return b.writeTo(sandbox.projectsDir);
+}
+
+// Every hook a session runs, start to end, with a heavy command in between.
+function holdSession(id, transcript) {
+  const said = [
+    hook({ hook_event_name: 'SessionStart', source: 'startup', session_id: id }),
+    hook({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: UNCAPPED }, cwd: sandbox.root, session_id: id }),
+    hook({ hook_event_name: 'SessionEnd', session_id: id, transcript_path: transcript }),
+  ];
+  return said;
+}
+
+const cardOf = id => join(sandbox.kitDir, 'telemetry', 'sessions', `${id}.json`);
+const contract = () => readJson(join(sandbox.kitDir, 'telemetry.json'));
+
+test('a new install records nothing, writes nothing, and asks once at the start of a session', () => {
+  const transcript = writeSession('session-consent-0001');
+  const [start, guard, end] = holdSession('session-consent-0001', transcript);
+
+  const notice = JSON.parse(start);
+  assert.match(notice.systemMessage, /attend votre accord/);
+  assert.ok(notice.systemMessage.includes(join(sandbox.kitDir, 'telemetry')));
+  assert.match(notice.systemMessage, /accepte la télémétrie/);
+  assert.ok(!notice.systemMessage.includes('\n'));
+  assert.match(notice.hookSpecificOutput.additionalContext, /Ne réponds pas à sa place/);
+  assert.equal(guard, '');
+  assert.equal(end, '');
+  for (const source of ['resume', 'clear', 'compact']) {
+    assert.equal(hook({ hook_event_name: 'SessionStart', source, session_id: 'session-consent-0001' }), '');
+  }
+  assert.equal(existsSync(sandbox.kitDir), false);
+
+  assert.equal(JSON.parse(cli('consent', '--status', '--json')).status, 'pending');
+  assert.equal(existsSync(sandbox.kitDir), false);
+});
+
+test('an install that holds data but no recorded answer is asked again and records nothing', () => {
+  sandbox.consent();
+  writeSession('session-consent-0010');
+  cli('status');
+  assert.ok(existsSync(cardOf('session-consent-0010')));
+  rmSync(join(sandbox.stateDir, 'consent.json'));
+
+  const transcript = writeSession('session-consent-0011', new Date(Date.now() - 600 * 1000).toISOString());
+  const [start] = holdSession('session-consent-0011', transcript);
+  assert.match(JSON.parse(start).systemMessage, /attend votre accord/);
+
+  const status = cli('status');
+  assert.match(status, /Télémétrie locale : en attente de votre accord/);
+  assert.match(status, /Accord : pas encore donné/);
+  assert.equal(existsSync(cardOf('session-consent-0011')), false);
+  assert.ok(existsSync(cardOf('session-consent-0010')));
+  assert.equal(contract().enabled, false);
+});
+
+test('accepting records the date and the plugin version, and the sessions on the machine get their cards', () => {
+  writeSession('session-consent-0020');
+  const both = run('consent', '--yes', '--no');
+  assert.equal(both.status, 1);
+  assert.equal(existsSync(join(sandbox.stateDir, 'consent.json')), false);
+
+  const answer = JSON.parse(cli('consent', '--yes', '--json'));
+  assert.equal(answer.status, 'accepted');
+  assert.ok(Math.abs(Date.parse(answer.at) - Date.now()) < 60000);
+  assert.equal(answer.plugin_version, JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version);
+  assert.equal(answer.file, join(sandbox.stateDir, 'consent.json'));
+  assert.equal(readJson(answer.file).consent, 'accepted');
+  assert.equal(contract().enabled, true);
+
+  assert.match(cli('status'), /Accord : donné le \d{2}\/\d{2}\/\d{4}/);
+  assert.ok(existsSync(cardOf('session-consent-0020')));
+  assert.match(hook({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: UNCAPPED }, cwd: sandbox.root }), /permissionDecision":"deny"/);
+});
+
+test('refusing stops every hook and keeps the cards; what happens until a later yes stays unrecorded', () => {
+  sandbox.consent();
+  writeSession('session-consent-0030');
+  cli('status');
+
+  assert.match(cli('consent', '--no'), /Refus enregistré/);
+  const refusedAt = readJson(join(sandbox.stateDir, 'consent.json')).at;
+  assert.equal(contract().enabled, false);
+  assert.ok(existsSync(cardOf('session-consent-0030')));
+
+  const transcript = writeSession('session-consent-0031', new Date().toISOString());
+  assert.deepEqual(holdSession('session-consent-0031', transcript), ['', '', '']);
+  assert.match(cli('status'), /Télémétrie locale : refusée/);
+  assert.equal(existsSync(cardOf('session-consent-0031')), false);
+  cli('consent', '--no');
+  assert.equal(readJson(join(sandbox.stateDir, 'consent.json')).at, refusedAt);
+
+  cli('consent', '--yes');
+  cli('status');
+  assert.equal(readJson(join(sandbox.stateDir, 'index.json')).pauses.at(-1).from, refusedAt);
+  assert.equal(existsSync(cardOf('session-consent-0031')), false);
+  assert.ok(existsSync(cardOf('session-consent-0030')));
+
+  assert.match(cli('purge', '--yes'), /1 fiche supprimée/);
+  assert.equal(readJson(join(sandbox.stateDir, 'consent.json')).consent, 'accepted');
+});
+
+test('reading or refusing consent does not bring back an uninstalled plugin', () => {
+  sandbox.consent();
+  cli('uninstall');
+  cli('consent', '--status');
+  cli('consent', '--no');
+  assert.ok(existsSync(join(sandbox.kitDir, 'telemetry-uninstalled.json')));
+  assert.equal(existsSync(join(sandbox.kitDir, 'telemetry.json')), false);
+  cli('consent', '--yes');
+  assert.equal(existsSync(join(sandbox.kitDir, 'telemetry-uninstalled.json')), false);
+  assert.equal(contract().enabled, true);
+});
