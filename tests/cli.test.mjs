@@ -122,6 +122,23 @@ test('turning excerpts off also cleans the cards and the page already written', 
   assert.match(cli('settings', 'set', 'no_such_key', '1'), /Réglage inconnu/);
 });
 
+test('a key typed in a correction never reaches the card or the page in clear', () => {
+  const key = `sk-ant-api03-${'Zz9'.repeat(14)}`;
+  const b = new TranscriptBuilder({ sessionId: 'session-cli-0041', start: recently() });
+  b.human('Branche le module de paiement').wait(20).response();
+  b.wait(20).human(`Non, ce n'est pas ça : la clé est ${key}, écris DB_PASSWORD=hunter2 pour sam@exemple.fr`).wait(10).response();
+  b.writeTo(sandbox.projectsDir);
+  cli('status');
+
+  const card = readFileSync(join(sandbox.kitDir, 'telemetry', 'sessions', 'session-cli-0041.json'), 'utf8');
+  const page = readFileSync(join(sandbox.kitDir, 'telemetry', 'index.html'), 'utf8');
+  for (const leaked of [key, 'hunter2', 'sam@exemple.fr']) {
+    assert.ok(!card.includes(leaked), leaked);
+    assert.ok(!page.includes(leaked), leaked);
+  }
+  assert.match(JSON.parse(card).conversation.excerpts[0].text, /la clé est \[secret\], écris DB_PASSWORD=\[secret\] pour \[email\]/);
+});
+
 test('what is said during a pause stays unrecorded, even when the session goes on after it', () => {
   const b = new TranscriptBuilder({ sessionId: 'session-cli-0007', start: new Date(Date.now() - 600 * 1000).toISOString() });
   b.human('Before the pause: add a footer').wait(20).response();

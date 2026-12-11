@@ -2,6 +2,7 @@
 // Pure and deterministic: no file access, no model call, no clock unless one is passed in.
 
 import { classifyPrompt, excerpt, hasVerificationCriterion } from './conversation.mjs';
+import { redact } from './redact.mjs';
 
 export const CARD_SCHEMA = 1;
 export const GENERATOR = 'telemetry-brain-kit';
@@ -170,7 +171,7 @@ export function buildCard(trace, context = {}) {
       case 'prompt': {
         if (event.origin !== 'human') {
           prompts[event.origin === 'headless' ? 'headless' : 'automated']++;
-          if (subject === null && keepExcerpts) subject = excerpt(event.text, 80);
+          if (subject === null && keepExcerpts) subject = excerpt(redact(event.text), 80);
           break;
         }
         prompts.human++;
@@ -178,7 +179,7 @@ export function buildCard(trace, context = {}) {
         openCost = null;
         if (firstHumanText === null) {
           firstHumanText = event.text;
-          if (keepExcerpts) subject = excerpt(event.text, 80);
+          if (keepExcerpts) subject = excerpt(redact(event.text), 80);
         }
         const verdict = classifyPrompt(event.text, previousHumanText);
         previousHumanText = event.text;
@@ -338,7 +339,7 @@ export function buildCard(trace, context = {}) {
       },
       subject,
       excerpts: keepExcerpts
-        ? excerpts.map(e => ({ kind: e.kind, text: excerpt(e.text), responses_after: e.responses, active_min_after: minutes(e.ms) }))
+        ? excerpts.map(e => ({ kind: e.kind, text: excerpt(redact(e.text)), responses_after: e.responses, active_min_after: minutes(e.ms) }))
         : [],
       excerpts_kept: keepExcerpts,
     },

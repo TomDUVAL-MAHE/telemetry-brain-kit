@@ -5,6 +5,7 @@ import { ancestorsOf, descendantsOf, isAssistantProcess, sessionRootOf } from '.
 import { readJson, statSafe, withLock, writeJson } from '../lib/fsx.mjs';
 import { loadSettings } from '../lib/settings.mjs';
 import { tildify } from '../lib/paths.mjs';
+import { redact } from '../lib/redact.mjs';
 
 const MB = 1024 * 1024;
 const GB = 1024 * MB;
@@ -333,7 +334,7 @@ export function createWatcher({
       stops.push({
         session_pid: session.pid,
         session_started: session.start,
-        command: extractCommand(shellRow.command),
+        command: redact(extractCommand(shellRow.command)),
         minutes,
         when: new Date(at).toISOString(),
       });

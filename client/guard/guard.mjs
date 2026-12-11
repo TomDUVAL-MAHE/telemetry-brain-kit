@@ -2,6 +2,7 @@ import { appendFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { readJson, withLock, writeJson } from '../lib/fsx.mjs';
 import { stateDir as defaultStateDir } from '../lib/paths.mjs';
+import { redact } from '../lib/redact.mjs';
 import { loadSettings, normalizeSettings } from '../lib/settings.mjs';
 import { capWorkers, heavySegment, isHeavy, readPackageScript, resolveProgram } from './classify.mjs';
 import { ancestorsOf, listProcesses as defaultListProcesses, sessionRootOf } from './processes.mjs';
@@ -95,7 +96,7 @@ function reserveOrBlock(dir, sessionId, segment, now, occupants, maxHeavy) {
       writeJson(file, { reservations: valid });
       return others[0] || null;
     }
-    const mine = { session_id: sessionId ?? null, when: new Date(now).toISOString(), command: shorten(segment) };
+    const mine = { session_id: sessionId ?? null, when: new Date(now).toISOString(), command: shorten(redact(segment)) };
     writeJson(file, { reservations: [...others, mine] });
     return undefined;
   });

@@ -17,7 +17,7 @@ import {
 } from './lib/paths.mjs';
 import { buildReview, readGuardLog } from './lib/review.mjs';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from './lib/settings.mjs';
-import { applyRetention, catchUp, daysAgo, loadIndex, localDate, purgeCards, readCards, scrubPromptText, updateIndex } from './lib/store.mjs';
+import { applyRetention, catchUp, daysAgo, loadIndex, localDate, purgeCards, readCards, redactStoredText, scrubPromptText, updateIndex } from './lib/store.mjs';
 
 const DAY_MS = 24 * 3600 * 1000;
 const INSTALL_ID = 'telemetry-brain-kit@telemetry-brain-kit';
@@ -56,6 +56,7 @@ async function refresh(settings, { budgetMs = 15000 } = {}) {
   const caught = catchUp({ settings, budgetMs });
   applyRetention(settings);
   if (settings.prompt_excerpts === 'none') scrubPromptText();
+  else redactStoredText();
   await refreshMachineSnapshot({ maxAgeHours: 24 });
   writeReport();
   return caught;

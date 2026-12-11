@@ -122,6 +122,12 @@ test('the hook own ancestry is ignored', () => {
   assert.equal(decide(input('npm run build'), deps(rows, { hookParentPid: 151 })), null);
 });
 
+test('a reservation keeps no secret from the command it quotes', () => {
+  assert.equal(decide(input('API_TOKEN=abc123secret npm run build'), deps()), null);
+  const saved = JSON.parse(readFileSync(join(stateDir, 'heavy-reservations.json'), 'utf8')).reservations;
+  assert.equal(saved[0].command, 'API_TOKEN=[secret] npm run build');
+});
+
 test('reservations stop two sessions starting at the same moment', () => {
   assert.equal(decide(input('npm run build'), deps()), null);
   const saved = JSON.parse(readFileSync(join(stateDir, 'heavy-reservations.json'), 'utf8')).reservations;

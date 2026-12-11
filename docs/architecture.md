@@ -99,6 +99,7 @@ Every entry point (hook, worker, CLI) calls `bootstrap()`, so a plugin installed
 
 - No network module, API or command in shipped code (`tests/no-network.test.mjs`).
 - With `prompt_excerpts: "none"`, a card holds no prompt text (`tests/card.test.mjs`, `tests/cli.test.mjs`).
+- Prompt text kept in a card is masked first: keys, tokens, passwords, emails, home folders (`tests/redact.test.mjs`, `tests/card.test.mjs`, `tests/cli.test.mjs`).
 - The export holds no prompt text, path, project name or session id (`tests/cli.test.mjs`).
 - The page loads nothing: no remote address, no outside resource, and a content security policy of `default-src 'none'` (`tests/report.test.mjs`).
 - A purge is not undone by the next catch-up; events that happened during a pause are dropped before a card is built; after an uninstall the hooks rebuild nothing (`tests/store.test.mjs`, `tests/cli.test.mjs`).

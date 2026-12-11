@@ -5,6 +5,7 @@ import { listTranscripts, peekSessionCwd, readEntryUuids, readSessionTrace } fro
 import { buildCard, isEmptyCard } from './card.mjs';
 import { readJson, statSafe, withLock, writeJson } from './fsx.mjs';
 import { brainPath, cardsDir, sessionCardsDir, settingsFile, stateDir, tildify } from './paths.mjs';
+import { redact } from './redact.mjs';
 import { isPathInScope } from './settings.mjs';
 
 const INDEX_VERSION = 1;
@@ -274,6 +275,22 @@ export function scrubPromptText({ base = cardsDir() } = {}) {
     scrubbed++;
   }
   return scrubbed;
+}
+
+// Cards written before masking existed, or before a new pattern was added, are masked in
+// place: the page copies their text again at every refresh.
+export function redactStoredText({ base = cardsDir() } = {}) {
+  let changed = 0;
+  for (const card of readCards({ base })) {
+    const subject = redact(card.conversation.subject);
+    const excerpts = card.conversation.excerpts.map(e => ({ ...e, text: redact(e.text) }));
+    if (subject === card.conversation.subject && excerpts.every((e, i) => e.text === card.conversation.excerpts[i].text)) continue;
+    card.conversation.subject = subject;
+    card.conversation.excerpts = excerpts;
+    writeJson(cardFile(base, card.session_id), card);
+    changed++;
+  }
+  return changed;
 }
 
 export function localDate(ms = Date.now()) {

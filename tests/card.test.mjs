@@ -109,6 +109,22 @@ test('reads corrections, rephrasings and validations in French and English', () 
   assert.ok(card.conversation.excerpts.every(e => e.text.length <= 120));
 });
 
+test('masks secrets in the subject and the excerpts before cutting them short', () => {
+  const key = `sk-ant-api03-${'a1B2'.repeat(10)}`;
+  const b = new TranscriptBuilder();
+  b.human(`Mets la clé ${key} dans le .env de sam@exemple.fr`);
+  b.wait(5).response();
+  b.wait(5).human(`Non, pas ça. ${'x'.repeat(96)} ${key} et le reste`);
+  b.wait(5).response();
+  const card = cardFrom(b, { promptExcerpts: 'short' });
+
+  assert.equal(card.conversation.subject, 'Mets la clé [secret] dans le .env de [email]');
+  assert.equal(card.conversation.excerpts.length, 1);
+  assert.ok(card.conversation.excerpts[0].text.includes('[secret]'));
+  assert.ok(!JSON.stringify(card).includes('sk-ant'));
+  assert.ok(!JSON.stringify(card).includes('sam@'));
+});
+
 test('keeps no prompt text at all when excerpts are turned off', () => {
   const b = new TranscriptBuilder();
   b.human('Non, pas ça : le secret est carotte-bleue');
