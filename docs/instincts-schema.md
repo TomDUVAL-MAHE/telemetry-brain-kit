@@ -10,7 +10,7 @@ This file is a contract. Other tools read `instincts.json` (the `learn` skill of
 
 ## When it is written
 
-At the end of every session, right after the session card is written, and at every catch-up. The file is rebuilt from the cards on disk and from the decisions already in the file, under a lock, so the same cards always give the same instincts: running it twice changes nothing, apart from what depends on the date (`confidence` from one day to the next, and the end of the quiet month after a rejection, see Status). The file is not written again when its content would not change. Nothing is written without the person's consent, nor while the plugin is paused. A file that cannot be read as schema 1, because it is broken or was written by a later version, is never rewritten, since it may hold accepted rules: it stays as it is, is no longer updated, and `doctor` reports it.
+At the end of every session, right after the session card is written, and at every catch-up. The file is rebuilt from the cards on disk and from the decisions already in the file, under a lock, so the same cards always give the same instincts: running it twice changes nothing, apart from what depends on the date (`confidence` from one day to the next, and the end of the quiet month after a rejection, see Status). The file is not written again when its content would not change. Nothing is written without the person's consent, nor while the plugin is paused. A file that cannot be read as schema 1, because it is broken, was written by a later version, or holds an accepted or rejected instinct without its `id` or its `family`, is never rewritten, since it may hold accepted rules: it stays as it is, is no longer updated, and `doctor` reports it.
 
 ## Top level
 

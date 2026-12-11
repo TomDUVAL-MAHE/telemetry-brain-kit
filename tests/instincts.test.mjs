@@ -373,8 +373,9 @@ test('the project is the git repository, so two worktrees count as one project',
 
 test('the account name never names a project: the home folder, or a repository named after the account, is ~', () => {
   const home = join(sandbox.root, 'people', 'jdupont');
-  const savedHome = process.env.HOME;
+  const saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
   process.env.HOME = home;
+  process.env.USERPROFILE = home;
   try {
     mkdirSync(join(home, 'notes'), { recursive: true });
     git(home, 'init', '-q');
@@ -402,7 +403,10 @@ test('the account name never names a project: the home folder, or a repository n
     assert.deepEqual(readCards().map(c => [c.project.label, c.project.repo]), [['~', '~'], ['~', '~']]);
     assert.deepEqual(built.instincts[0].projects, ['~']);
   } finally {
-    process.env.HOME = savedHome;
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
   }
 });
 
@@ -415,6 +419,7 @@ test('an instincts file that cannot be read, or of a later schema, is never rewr
   for (const content of [
     '{"schema":1,"instincts":[{"id":"ins-aaaaaaaaaaaa","status":"accepted","rule":"Toujours X","family":"wrong","refs":[]}] ,',
     JSON.stringify({ schema: 2, instincts: [{ id: 'ins-aaaaaaaaaaaa', status: 'accepted', rule: 'Toujours X' }] }),
+    JSON.stringify({ schema: 1, instincts: [{ id: 'ins-aaaaaaaaaaaa', status: 'accepted', rule: 'Toujours X' }] }),
   ]) {
     writeFileSync(file, content);
     assert.equal(refresh(settings), null);

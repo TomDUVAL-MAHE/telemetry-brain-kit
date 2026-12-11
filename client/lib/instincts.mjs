@@ -179,9 +179,13 @@ export function buildInstincts(cards, previous = null, { excerptsKept = false, n
   };
 }
 
+// A decision without its id or its family could not be carried over: such a file counts as
+// unreadable, so it is never rewritten without it.
+const keepable = i => !isPlainObject(i) || !CLOSED.has(i.status) || (typeof i.id === 'string' && typeof i.family === 'string');
+
 export function readInstincts(base = cardsDir()) {
   const saved = readJson(instinctsFile(base), null);
-  return isPlainObject(saved) && saved.schema === INSTINCTS_SCHEMA && Array.isArray(saved.instincts) ? saved : null;
+  return isPlainObject(saved) && saved.schema === INSTINCTS_SCHEMA && Array.isArray(saved.instincts) && saved.instincts.every(keepable) ? saved : null;
 }
 
 // A file on disk that cannot be read as schema 1, broken or written by a later version, is
