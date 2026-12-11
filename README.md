@@ -65,6 +65,8 @@ Par défaut, aucun texte de prompt n'est gardé. Pour garder des extraits courts
 
 Dans un second cerveau, le dossier `system/telemetry/` est ignoré par git : les fiches ne partent pas avec vos notes.
 
+Pour un délégué à la protection des données ou un responsable informatique, tout cela tient sur une page : [docs/data-sheet.md](docs/data-sheet.md).
+
 ## Lire
 
 - **La page de lecture** : `index.html` dans le dossier des fiches. Un seul fichier, sans ressource distante, régénéré à chaque fin de session. Dites « ouvre ma page d'usage ».
@@ -162,6 +164,7 @@ L'essai sur un vrai poste Windows suit la liste [docs/windows-checklist.md](docs
 
 - [docs/architecture.md](docs/architecture.md) : how the pieces fit, and how to plug another tool's logs in.
 - [docs/card-schema.md](docs/card-schema.md) : the session card, field by field.
+- [docs/data-sheet.md](docs/data-sheet.md) : what is collected, kept and erased, for a data protection officer (in French).
 - [docs/memory-guards.md](docs/memory-guards.md) : the heavy-command guard and the memory watcher.
 - Tests : `npm test` (Node 20 ou plus, aucune dépendance).
 

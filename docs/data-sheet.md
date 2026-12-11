@@ -1,0 +1,63 @@
+# Fiche données personnelles
+
+Une page pour la personne qui doit répondre de ce que le plugin telemetry-brain-kit fait des données : un délégué à la protection des données, un responsable informatique, ou l'utilisateur lui-même. Le détail technique des fiches est dans [card-schema.md](card-schema.md), celui des fichiers dans [architecture.md](architecture.md).
+
+## Ce que fait le plugin
+
+Il lit les journaux de session que Claude Code écrit déjà sur le poste et en tire une fiche chiffrée par session, sans appel à un modèle. Tout reste sur le poste de la personne, qui est la seule à le lire.
+
+## Ce qui est collecté, champ par champ
+
+| Bloc de la fiche | Contenu |
+|---|---|
+| Identification | Identifiant de session de l'outil, date de calcul, outil et version, système (`client`) |
+| `project` | Nom du dossier de travail, son chemin avec le dossier personnel remplacé par `~`, nombre de dossiers, branche git |
+| `time` | Début et fin, jour, temps actif, attentes, périodes laissées ouvertes |
+| `prompts`, `turns` | Nombre de prompts écrits, automatiques ou par script, interruptions, longueur des prompts (total, médiane, max), nombre de réponses |
+| `conversation` | Nombre de corrections, reformulations, validations ; le premier prompt contient-il un critère de vérification. Texte : rien par défaut (voir plus bas) |
+| `tools`, `permissions` | Appels et erreurs par outil et par connecteur MCP, autorisations accordées ou refusées et par qui |
+| `skills`, `subagents` | Skills et commandes lancés, sous-agents et leur consommation |
+| `tokens`, `context` | Tokens par modèle, part relue depuis le cache, taille du contexte, compactions |
+| `brain` | Lectures et écritures dans le second cerveau, chemins relatifs au cerveau (30 au plus) |
+| `commands`, `lineage`, `memory` | Nombre de commandes shell et de commandes lourdes, sessions parentes, pic mémoire du dossier |
+
+À côté des fiches :
+
+- `machine.json` : système, processeur, mémoire, versions des outils, noms des configurations d'IA présentes, dossiers de travail les plus utilisés (avec `~`).
+- `index.json`, dans le dossier d'état : la liste des journaux déjà lus, **avec leur chemin complet, qui contient le nom du compte**, les dates de pause et de purge.
+- Journaux des gardes mémoire : refus du garde (règle, programme, script), commandes arrêtées ou réservées (texte de la commande, masqué), numéros de processus. `watcher-state.json` garde le texte brut des commandes suspendues le temps de la suspension, pour vérifier qu'il reprend le bon processus.
+- `reviews/` et `exports/` : ce que la personne a elle-même demandé (revue de la semaine, export agrégé sans texte ni chemin).
+
+## Ce qui n'est jamais collecté
+
+Le texte complet des prompts et des réponses, le contenu des fichiers lus ou écrits, les documents, le navigateur, les messageries, le nom d'utilisateur et le nom de la machine dans les fiches.
+
+## Extraits de prompts et masquage
+
+Par défaut (`prompt_excerpts` à `"none"`), aucune fiche ne contient de texte de prompt. Si la personne le demande (`"short"`), une fiche garde le début du premier prompt (80 caractères) et de dix corrections ou reformulations au plus (120 caractères). Avant d'être écrit, ce texte est masqué par `client/lib/redact.mjs` : clés d'API et jetons (`sk-`, `ghp_`, `github_pat_`, `xox…-`, `AKIA…`, jetons signés, `Bearer`), valeurs de `password`, `token`, `secret`, `api_key` deviennent `[secret]`, les adresses mail `[email]`, le dossier personnel `~`. Le masquage repose sur des motifs : un secret sans forme reconnaissable peut passer. Revenir à `"none"` efface les extraits déjà écrits.
+
+## Consentement
+
+Rien n'est relevé ni écrit tant que la personne n'a pas accepté. Au début d'une nouvelle session, une ligne lui demande son accord et dit ce qui serait écrit et où. L'accord ou le refus est gardé dans `telemetry-state/consent.json`, avec sa date et la version du plugin. Une installation antérieure à ce mécanisme redemande l'accord. Accepter fait aussi lire les sessions passées encore présentes sur le poste ; la période entre un refus et un accord n'est jamais relevée. Refuser arrête tout relevé mais n'efface rien.
+
+## Stockage et durée de conservation
+
+| Quoi | Où |
+|---|---|
+| Fiches, page de lecture, `machine.json`, revues, exports | `<cerveau>/system/telemetry/` (ignoré par git), sinon `~/.brain-kit/telemetry/` |
+| Réglages | `~/.brain-kit/telemetry-settings.json` |
+| État, accord, journaux des gardes | `~/.brain-kit/telemetry-state/` |
+
+Les fiches de plus de 180 jours sont supprimées (`retention_days`, `0` pour tout garder). Les revues et les exports restent jusqu'à une purge.
+
+## Aucun réseau
+
+Le plugin n'envoie rien hors du poste. `tests/no-network.test.mjs` vérifie à chaque exécution des tests que tout fichier livré (`client`, `report`, `hooks`, `skills`) n'importe aucun module réseau (`http`, `https`, `net`, `tls`, `dns`…), n'appelle aucune API réseau (`fetch`, `WebSocket`…) et ne nomme aucune commande réseau.
+
+## Comment tout effacer
+
+1. « purge mes fiches » (`cli.mjs purge --yes`) : supprime fiches, page, `machine.json`, revues, exports et journaux des gardes. Réglages et accord sont gardés.
+2. « désinstalle la télémétrie et efface tout » (`cli.mjs uninstall --purge`) : supprime en plus les réglages et tout le dossier d'état, accord compris.
+3. `/plugin uninstall telemetry-brain-kit@telemetry-brain-kit`.
+
+Les journaux de session de Claude Code ne sont pas ceux du plugin : il ne les modifie ni ne les supprime.
