@@ -173,6 +173,7 @@ test('accept and reject from the command line: masked rule, closed instincts, cl
   const other = listed.instincts.find(i => i.family === 'undo');
   assert.ok(proposed.refs.every(r => r.transcript && r.transcript.endsWith(`${r.session_id}.jsonl`)));
   assert.ok(!readFileSync(instinctsFile(), 'utf8').includes('transcript'));
+  for (const ref of proposed.refs) assert.ok(readFileSync(ref.transcript, 'utf8').includes(`"timestamp":"${ref.at}"`), 'the skill finds the prompt line by its exact timestamp');
 
   assert.equal(cli('instincts', '--accept', proposed.id).status, 1);
   assert.equal(cli('instincts', '--accept', 'ins-000000000000', '--rule', 'x').status, 1);

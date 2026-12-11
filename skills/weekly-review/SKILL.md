@@ -50,6 +50,8 @@ Tu aides la personne à améliorer sa façon de travailler avec l'assistant, à 
       node "${CLAUDE_PLUGIN_ROOT}/client/cli.mjs" instincts --accept <id> --rule "<texte de la règle>"
       ```
 
+      Passe le texte de façon que le shell n'y touche pas : entre apostrophes simples (une apostrophe du texte s'écrit `'\''`), jamais entre guillemets doubles s'il contient un accent grave ou un `$`.
+
       Si elle dit que ça ne vaut pas une règle : `instincts --reject <id>`. « Plus tard » : rien.
    5. N'écris la règle nulle part ailleurs, ni dans le second cerveau ni dans un fichier d'instructions : dis à la personne que le skill `learn` de son second cerveau (brain-kit) peut ensuite la ranger.
 

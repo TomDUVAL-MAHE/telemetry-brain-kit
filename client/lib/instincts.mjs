@@ -204,7 +204,7 @@ export function decideInstinct(id, { accept, rule = null }, { base = cardsDir(),
     instinct.status = accept ? 'accepted' : 'rejected';
     instinct.rule = accept ? redact(String(rule)) : null;
     instinct.decided_at = new Date(now).toISOString();
-    writeJson(file, { ...saved, instincts: sortInstincts(saved.instincts) });
+    writeJson(file, { ...saved, updated_at: instinct.decided_at, instincts: sortInstincts(saved.instincts) });
     return { instinct };
   });
 }

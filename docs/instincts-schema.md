@@ -10,7 +10,7 @@ This file is a contract. Other tools read `instincts.json` (the `learn` skill of
 
 ## When it is written
 
-At the end of every session, right after the session card is written, and at every catch-up. The file is rebuilt from the cards on disk and from the decisions already in the file, under a lock, so the same cards always give the same instincts: running it twice changes nothing but `updated_at` and, from one day to the next, `confidence`. Nothing is written without the person's consent, nor while the plugin is paused.
+At the end of every session, right after the session card is written, and at every catch-up. The file is rebuilt from the cards on disk and from the decisions already in the file, under a lock, so the same cards always give the same instincts: running it twice changes nothing, apart from `confidence` from one day to the next. The file is not written again when its content would not change. Nothing is written without the person's consent, nor while the plugin is paused.
 
 ## Top level
 
@@ -18,7 +18,7 @@ At the end of every session, right after the session card is written, and at eve
 |---|---|---|
 | `schema` | number | `1`. Readers must ignore a file with another value. |
 | `generator` | string | `telemetry-brain-kit`. |
-| `updated_at` | ISO date | When the file was last rebuilt. |
+| `updated_at` | ISO date | When the content of the file last changed: a rebuild that changed something, or a decision. |
 | `excerpts_kept` | boolean | `true` when the person keeps short prompt excerpts (`prompt_excerpts` is `"short"`). When `false`, the file holds no prompt text at all. |
 | `promotion` | object | `{ "min_occurrences": 3, "min_sessions": 2 }`: the threshold described under Status. |
 | `instincts` | array | The instincts, sorted by status (`proposed`, `candidate`, `accepted`, `rejected`), then by `confidence`, highest first, then by `id`. |
