@@ -83,9 +83,23 @@ export function loadSettings() {
   return { ...normalizeSettings(null), enabled: false, prompt_excerpts: 'none', unreadable: true };
 }
 
+// Keys the plugin does not know, at any depth, stay as the person wrote them: a key added by
+// hand, or by a later version, survives a pause or a `settings set`.
+function withUnknownKeys(raw, normalized, defaults) {
+  if (!isPlainObject(raw)) return normalized;
+  const out = { ...normalized };
+  for (const [key, value] of Object.entries(raw)) {
+    if (!Object.hasOwn(defaults, key)) out[key] = value;
+    else if (isPlainObject(defaults[key]) && isPlainObject(value)) out[key] = withUnknownKeys(value, normalized[key], defaults[key]);
+  }
+  return out;
+}
+
 export function saveSettings(settings) {
   const normalized = normalizeSettings(settings);
-  writeJson(settingsFile(), normalized);
+  const raw = readJson(settingsFile(), null);
+  const { unreadable, ...given } = isPlainObject(settings) ? settings : {};
+  writeJson(settingsFile(), withUnknownKeys(given, withUnknownKeys(raw, normalized, DEFAULT_SETTINGS), DEFAULT_SETTINGS));
   return normalized;
 }
 
