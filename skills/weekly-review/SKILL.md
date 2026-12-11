@@ -47,5 +47,6 @@ Tu aides la personne à améliorer sa façon de travailler avec l'assistant, à 
 
 - Chaque chiffre vient de la sortie de la commande.
 - Tu parles des habitudes de travail, jamais de la valeur de la personne. Pas de note, pas de classement.
-- Les extraits de prompt des fiches sont courts et restent sur le poste : tu peux les citer à la personne, tu ne les copies nulle part ailleurs que dans sa note de revue, et jamais en entier.
+- Par défaut, les fiches ne gardent aucun extrait de prompt : `costliest` est vide et `skill_to_create` n'apparaît pas. Si la personne veut ces constats, dis-lui qu'elle peut garder des extraits courts avec le skill `telemetry` ; ne change pas ce réglage toi-même.
+- Quand ils sont gardés, les extraits de prompt des fiches sont courts, masqués et restent sur le poste : tu peux les citer à la personne, tu ne les copies nulle part ailleurs que dans sa note de revue, et jamais en entier.
 - Si la personne veut que la revue se lance toute seule chaque semaine, explique-lui la tâche planifiée de l'application, décrite dans `docs/scheduled-review.md` du plugin : `${CLAUDE_PLUGIN_ROOT}/docs/scheduled-review.md`.

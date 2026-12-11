@@ -24,6 +24,9 @@ function cli(...args) {
   return result.stdout;
 }
 
+// Excerpts are off by default: the tests that read them turn them on, as a person would.
+const keepExcerpts = () => cli('settings', 'set', 'prompt_excerpts', 'short');
+
 function hook(input) {
   const result = spawnSync(process.execPath, [HOOK], { env: sandbox.childEnv, input: JSON.stringify(input), encoding: 'utf8', timeout: 30000 });
   assert.equal(result.status, 0, result.stderr);
@@ -75,6 +78,7 @@ test('usage gives the same aggregate the page uses', () => {
 });
 
 test('the weekly review returns evidence, and marking it done records the date', () => {
+  keepExcerpts();
   for (let i = 0; i < 4; i++) writeSession(`session-cli-01${i}`, { prompt: 'Lance les tests du module de facturation et corrige ce qui casse', hoursAgo: 3 + i });
   const review = JSON.parse(cli('review'));
   const kinds = review.findings.map(f => f.kind);
@@ -106,6 +110,7 @@ test('the export holds no prompt text, no path, no project name and no session i
 });
 
 test('turning excerpts off also cleans the cards and the page already written', () => {
+  keepExcerpts();
   writeSession('session-cli-0006');
   cli('status');
   const cardFile = join(sandbox.kitDir, 'telemetry', 'sessions', 'session-cli-0006.json');
@@ -124,6 +129,7 @@ test('turning excerpts off also cleans the cards and the page already written', 
 
 test('a key typed in a correction never reaches the card or the page in clear', () => {
   const key = `sk-ant-api03-${'Zz9'.repeat(14)}`;
+  keepExcerpts();
   const b = new TranscriptBuilder({ sessionId: 'session-cli-0041', start: recently() });
   b.human('Branche le module de paiement').wait(20).response();
   b.wait(20).human(`Non, ce n'est pas ça : la clé est ${key}, écris DB_PASSWORD=hunter2 pour sam@exemple.fr`).wait(10).response();

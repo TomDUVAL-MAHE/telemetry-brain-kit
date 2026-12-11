@@ -56,7 +56,7 @@ test('tells human prompts from harness text, automated turns and interrupts', ()
   b.wait(5).slashCommand('clear');
   b.wait(5).human('old terminal build without origin fields', { tagged: false });
   b.wait(5).headless('headless prompt sent by a script');
-  const card = cardFrom(b);
+  const card = cardFrom(b, { promptExcerpts: 'short' });
 
   assert.equal(card.prompts.human, 2);
   assert.equal(card.prompts.automated, 2);
@@ -99,7 +99,7 @@ test('reads corrections, rephrasings and validations in French and English', () 
   b.wait(5).human('Parfait, merci');
   b.wait(5).human("That's not what I asked, revert that");
   b.wait(5).human('ça marche pas');
-  const card = cardFrom(b);
+  const card = cardFrom(b, { promptExcerpts: 'short' });
 
   assert.equal(card.conversation.corrections, 3);
   assert.equal(card.conversation.rephrasings, 1);
@@ -123,6 +123,18 @@ test('masks secrets in the subject and the excerpts before cutting them short', 
   assert.ok(card.conversation.excerpts[0].text.includes('[secret]'));
   assert.ok(!JSON.stringify(card).includes('sk-ant'));
   assert.ok(!JSON.stringify(card).includes('sam@'));
+});
+
+test('keeps no prompt text by default', () => {
+  const b = new TranscriptBuilder();
+  b.human('Non, pas ça : le secret est carotte-bleue');
+  b.wait(5).response();
+  const card = cardFrom(b);
+
+  assert.equal(card.conversation.subject, null);
+  assert.deepEqual(card.conversation.excerpts, []);
+  assert.equal(card.conversation.excerpts_kept, false);
+  assert.ok(!JSON.stringify(card).includes('carotte'));
 });
 
 test('keeps no prompt text at all when excerpts are turned off', () => {

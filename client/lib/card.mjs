@@ -85,7 +85,7 @@ const totalTokens = t => t.input + t.output + t.cache_read + t.cache_creation;
 
 export function buildCard(trace, context = {}) {
   const {
-    promptExcerpts = 'short',
+    promptExcerpts = 'none',
     brainPath = null,
     tildify = p => p,
     isHeavyCommand = null,

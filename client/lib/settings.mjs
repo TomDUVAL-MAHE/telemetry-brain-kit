@@ -4,7 +4,7 @@ import { settingsFile } from './paths.mjs';
 export const DEFAULT_SETTINGS = Object.freeze({
   version: 1,
   enabled: true,
-  prompt_excerpts: 'short',
+  prompt_excerpts: 'none',
   retention_days: 180,
   include_paths: [],
   exclude_paths: [],
@@ -41,7 +41,7 @@ function merge(defaults, overrides) {
 export function normalizeSettings(raw) {
   const merged = merge(DEFAULT_SETTINGS, isPlainObject(raw) ? raw : null);
   merged.enabled = merged.enabled !== false;
-  if (merged.prompt_excerpts !== 'none') merged.prompt_excerpts = 'short';
+  if (merged.prompt_excerpts !== 'short') merged.prompt_excerpts = 'none';
   merged.retention_days = Math.max(0, Math.floor(merged.retention_days));
   merged.heavy_guard.enabled = merged.heavy_guard.enabled !== false;
   merged.heavy_guard.max_workers = Math.max(1, Math.floor(merged.heavy_guard.max_workers));

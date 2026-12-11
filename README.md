@@ -34,7 +34,7 @@ Une fiche par session, calculée sans aucun appel à un modèle, à partir des j
 |---|---|
 | Temps | Début, fin, temps actif, attente, session laissée ouverte |
 | Échanges | Nombre de prompts écrits, de réponses, d'interruptions, longueur des prompts |
-| Façon de discuter | Corrections, reformulations, validations, premier prompt avec ou sans critère de vérification. En texte : le début du premier prompt de chaque session, et le début des prompts de correction ou de reformulation |
+| Façon de discuter | Corrections, reformulations, validations, premier prompt avec ou sans critère de vérification. En texte, seulement si vous le demandez : le début du premier prompt de chaque session, et le début des prompts de correction ou de reformulation |
 | Outils | Appels et erreurs par outil, par connecteur MCP, refus de permission, skills lancés, sous-agents |
 | Consommation | Tokens par modèle, part relue depuis le cache, taille du contexte, compactions |
 | Second cerveau | Lectures et écritures dans le cerveau, captures, fin de journée faite ou non |
@@ -43,7 +43,7 @@ Une fiche par session, calculée sans aucun appel à un modèle, à partir des j
 
 **Jamais relevé** : vos documents, votre navigateur, vos messageries, le contenu des fichiers que l'assistant lit, le texte complet de vos prompts, votre nom d'utilisateur.
 
-Ces débuts de prompt sont courts : 80 caractères pour le premier prompt d'une session, 120 pour une correction ou une reformulation, dix par session au plus. Pour n'en garder aucun : « télémétrie, ne garde aucun extrait de prompt ». Ce réglage efface aussi ceux qui sont déjà écrits dans les fiches et dans la page.
+Par défaut, aucun texte de prompt n'est gardé. Pour garder des extraits courts : « télémétrie, garde des extraits courts de mes prompts » (réglage `prompt_excerpts` à `"short"`). Ils servent à la revue de la semaine, pour citer les corrections qui ont coûté le plus de tours et repérer une demande qui revient. Ces extraits font 80 caractères pour le premier prompt d'une session, 120 pour une correction ou une reformulation, dix par session au plus. Avant d'être écrits, ils sont masqués : clés d'API, jetons, mots de passe deviennent `[secret]`, les adresses mail `[email]`, votre dossier personnel `~`. Pour revenir à aucun extrait : « télémétrie, ne garde aucun extrait de prompt ». Ce réglage efface aussi ceux qui sont déjà écrits dans les fiches et dans la page.
 
 ## Où ça reste
 
@@ -111,7 +111,7 @@ Si le fichier de réglages devient illisible après une modification à la main,
 | Réglage | Défaut | Effet |
 |---|---|---|
 | `enabled` | `true` | `false` met tout en pause |
-| `prompt_excerpts` | `"short"` | `"none"` ne garde aucun extrait de prompt |
+| `prompt_excerpts` | `"none"` | `"short"` garde des extraits courts et masqués des prompts ; toute autre valeur vaut `"none"` |
 | `retention_days` | `180` | Les fiches plus anciennes sont supprimées. `0` garde tout |
 | `include_paths` | `[]` | Si la liste n'est pas vide, seules les sessions de ces dossiers ont une fiche. Vaut pour les sessions à venir : une purge efface les fiches déjà écrites |
 | `exclude_paths` | `[]` | Les sessions de ces dossiers n'ont jamais de fiche. Même remarque |

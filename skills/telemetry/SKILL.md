@@ -19,6 +19,7 @@ node "${CLAUDE_PLUGIN_ROOT}/client/cli.mjs" <commande>
 | Savoir ce qui est relevé | `status`, puis le README du plugin | Résume : durées, prompts, outils, tokens, contexte, accès au second cerveau, système. Jamais ses documents, son navigateur ni ses messageries. |
 | Mettre en pause | `pause` | Plus aucune fiche, gardes mémoire arrêtés. Les sessions tenues pendant la pause ne seront jamais relevées. |
 | Reprendre | `resume` | |
+| Garder des extraits courts de ses prompts | `settings set prompt_excerpts short` | C'est un choix de la personne, jamais le tien : par défaut aucun extrait n'est gardé. Dis que les extraits sont courts, masqués (clés, mots de passe, mails, dossier personnel) et qu'ils restent sur le poste. |
 | Ne garder aucun extrait de prompt | `settings set prompt_excerpts none` | Efface aussi les extraits déjà écrits dans les fiches et dans la page. Dis combien de fiches ont été nettoyées (`cards_cleaned`). |
 | Changer la durée de conservation | `settings set retention_days 90` | 0 garde tout. |
 | Limiter le relevé à certains dossiers | `settings set include_paths '["<dossier>"]'` | `exclude_paths` fait l'inverse. |

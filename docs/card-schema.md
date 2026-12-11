@@ -61,7 +61,7 @@ Harness text (reminders, skill bodies, compaction summaries, slash commands) is 
 |---|---|
 | `corrections`, `rephrasings`, `validations` | Human prompts matching generic French and English wording patterns. A rephrasing is also detected when a prompt shares most of its significant words with the previous one. A rough signal, not a judgement. |
 | `first_prompt` | `chars`, and `has_verification_criterion`: whether the opening prompt names a way to check the result. `null` when there is no human prompt. |
-| `subject` | First 80 characters of the opening prompt, or `null` when excerpts are off. |
+| `subject` | First 80 characters of the opening prompt, or `null` when excerpts are off (the default: `prompt_excerpts` is `"none"` unless the person sets it to `"short"`). |
 | `excerpts` | Up to 10 items `{ kind, text, responses_after, active_min_after }` for corrections and rephrasings: the first 120 characters of the prompt and what it cost until the next human prompt. Empty when excerpts are off. |
 | `excerpts_kept` | Whether the card was built with excerpts on. |
 

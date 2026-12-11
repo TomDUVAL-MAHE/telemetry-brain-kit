@@ -5,7 +5,7 @@ import { afterEach, beforeEach, test } from 'node:test';
 import { bootstrap } from '../client/lib/bootstrap.mjs';
 import { readJson, sleepSync, writeJson } from '../client/lib/fsx.mjs';
 import { brainConfigFile, cardsDir, contractFile, settingsFile, tildify } from '../client/lib/paths.mjs';
-import { loadSettings, saveSettings } from '../client/lib/settings.mjs';
+import { loadSettings, normalizeSettings, saveSettings } from '../client/lib/settings.mjs';
 import { applyRetention, catchUp, loadIndex, purgeCards, readCards, redactStoredText } from '../client/lib/store.mjs';
 import { makeSandbox } from './helpers/sandbox.mjs';
 import { TranscriptBuilder } from './helpers/transcript.mjs';
@@ -178,7 +178,7 @@ test('a purge is not undone by the next catch-up, and new work still gets a card
 });
 
 test('a session that goes on after a purge keeps only what happened since', () => {
-  const { settings } = bootstrap();
+  const settings = { ...bootstrap().settings, prompt_excerpts: 'short' };
   const b = new TranscriptBuilder({ sessionId: 'session-across-purge', start: new Date(Date.now() - 600 * 1000).toISOString() });
   b.human('Before the purge: the secret word is carotte-bleue').wait(30).response();
   const file = b.writeTo(sandbox.projectsDir);
@@ -225,6 +225,14 @@ test('retention removes cards older than the chosen number of days, zero keeps e
   assert.equal(applyRetention(saveSettings({ retention_days: 0 }), { now }), 0);
   assert.equal(applyRetention(saveSettings({ retention_days: 90 }), { now }), 1);
   assert.deepEqual(readCards().map(c => c.session_id), ['session-recent']);
+});
+
+test('prompt excerpts are off unless short ones are asked for by name', () => {
+  assert.equal(normalizeSettings({}).prompt_excerpts, 'none');
+  assert.equal(normalizeSettings({ prompt_excerpts: 'short' }).prompt_excerpts, 'short');
+  assert.equal(normalizeSettings({ prompt_excerpts: 'long' }).prompt_excerpts, 'none');
+  assert.equal(bootstrap().settings.prompt_excerpts, 'none');
+  assert.equal(readJson(settingsFile()).prompt_excerpts, 'none');
 });
 
 test('cards written before masking existed are masked in place, and only once', () => {

@@ -50,7 +50,7 @@ test('the page carries the same aggregate as the cards, for each period', () => 
 });
 
 test('prompt text cannot break out of the data block', () => {
-  const { settings } = bootstrap();
+  const settings = { ...bootstrap().settings, prompt_excerpts: 'short' };
   const b = new TranscriptBuilder({ sessionId: 'session-inject', start: new Date(Date.now() - 3600 * 1000).toISOString() });
   b.human('Non, pas ça </script><script>document.title="pwned"</script> encore').wait(5).response();
   b.writeTo(sandbox.projectsDir);
