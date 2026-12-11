@@ -61,14 +61,14 @@ function installV01({ excerpts = 'short' } = {}) {
   return cardFile;
 }
 
-test('the first run on a 0.1 install turns short excerpts off and masks what is stored, without consent', () => {
+test('the first run on a 0.1 install turns short excerpts off, erases the excerpts and masks the rest, without consent', () => {
   const cardFile = installV01();
   const old = new Date(Date.now() - 86400 * 1000);
   utimesSync(settingsFile(), old, old);
 
   const notice = JSON.parse(startup());
   assert.match(notice.systemMessage, /attend votre accord/);
-  assert.match(notice.systemMessage, /repassés à aucun extrait, et le texte déjà gardé a été masqué/);
+  assert.match(notice.systemMessage, /repassés à aucun extrait, les extraits déjà gardés ont été effacés et le reste du texte gardé masqué\./);
   assert.match(notice.systemMessage, /sans texte de prompt/);
   assert.ok(!notice.systemMessage.includes('\n'));
 
@@ -76,13 +76,17 @@ test('the first run on a 0.1 install turns short excerpts off and masks what is 
   assert.equal(Math.round(statSync(settingsFile()).mtimeMs / 1000), Math.round(old.getTime() / 1000));
   const step = readJson(markerFile())['v0.2'];
   assert.equal(step.excerpts_reset, true);
-  assert.equal(step.cards_masked, 1);
+  assert.equal(step.cards_cleared, 1);
+  assert.equal(step.cards_masked, 0);
   assert.equal(step.reviews_masked, 1);
   assert.equal(step.page_rewritten, true);
 
-  const card = read(cardFile);
-  assert.ok(!card.includes(CLEAR));
-  assert.match(card, /Le mdp c'est \[secret\]/);
+  const card = readJson(cardFile);
+  assert.ok(!JSON.stringify(card).includes(CLEAR));
+  assert.equal(card.conversation.subject, null);
+  assert.deepEqual(card.conversation.excerpts, []);
+  assert.ok(card.conversation.correction_refs.every(r => r.text === null));
+  assert.ok(!read(telemetry('index.html')).includes("ce n'est pas ça"));
   const review = read(telemetry('reviews', '2026-11-30.md'));
   assert.equal(review, '# Revue\n\nCorrection citée : « la clé : [secret] », de [email], dans ~/work.\n');
   assert.ok(!read(telemetry('index.html')).includes(CLEAR));
@@ -110,11 +114,14 @@ test('the migration runs once: a later choice of short excerpts stays, and nothi
 });
 
 test('a 0.1 install that had excerpts off is marked and masked, and its setting is left alone', () => {
-  installV01({ excerpts: 'none' });
+  const cardFile = installV01({ excerpts: 'none' });
   const notice = JSON.parse(startup());
   assert.ok(!notice.systemMessage.includes('repassés'));
   const step = readJson(markerFile())['v0.2'];
   assert.equal(step.excerpts_reset, false);
+  assert.equal(step.cards_cleared, 0);
+  assert.equal(step.cards_masked, 1);
+  assert.match(read(cardFile), /Le mdp c'est \[secret\]/);
   assert.equal(step.reviews_masked, 1);
   assert.ok(!read(telemetry('reviews', '2026-11-30.md')).includes(CLEAR));
 });
@@ -128,6 +135,24 @@ test('a migration cut short after the reset still says it at the next run', () =
   assert.equal(step.pending, undefined);
   assert.equal(step.excerpts_reset, true);
   assert.ok(!read(cardFile).includes(CLEAR));
+  assert.equal(readJson(cardFile).conversation.subject, null);
+});
+
+test('the consent line says the text was erased or masked only when it was', () => {
+  installV01();
+  const cardFile = telemetry('sessions', 'session-migrate-0001.json');
+  const card = readJson(cardFile);
+  card.conversation.subject = null;
+  card.conversation.excerpts = [];
+  card.conversation.excerpts_kept = true;
+  card.conversation.correction_refs = card.conversation.correction_refs.map(r => ({ ...r, text: null }));
+  writeJson(cardFile, card);
+  rmSync(telemetry('reviews'), { recursive: true });
+  const notice = JSON.parse(startup()).systemMessage;
+  assert.match(notice, /repassés à aucun extrait\. Dites/);
+  assert.ok(!/effacé|masqué/.test(notice.replace('courts extraits masqués', '')));
+  const step = readJson(markerFile())['v0.2'];
+  assert.deepEqual([step.cards_cleared, step.cards_masked, step.reviews_masked], [0, 0, 0]);
 });
 
 test('a fresh install is marked when its settings are first written, and an unreadable file waits', () => {

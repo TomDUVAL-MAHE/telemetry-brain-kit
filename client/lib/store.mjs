@@ -290,17 +290,19 @@ export function readCards({ since = null, until = null, base = cardsDir() } = {}
   return cards;
 }
 
+// Returns the number of cards that held prompt text, not of the cards only marked.
 export function scrubPromptText({ base = cardsDir() } = {}) {
   let scrubbed = 0;
   for (const card of readCards({ base })) {
     const refs = card.conversation.correction_refs || [];
-    if (!card.conversation.subject && !card.conversation.excerpts.length && card.conversation.excerpts_kept === false && refs.every(r => !r.text)) continue;
+    const held = Boolean(card.conversation.subject || card.conversation.excerpts.length || refs.some(r => r.text));
+    if (!held && card.conversation.excerpts_kept === false) continue;
     card.conversation.subject = null;
     card.conversation.excerpts = [];
     card.conversation.excerpts_kept = false;
     if (refs.length) card.conversation.correction_refs = refs.map(r => ({ ...r, text: null }));
     writeJson(cardFile(base, card.session_id), card);
-    scrubbed++;
+    if (held) scrubbed++;
   }
   return scrubbed;
 }

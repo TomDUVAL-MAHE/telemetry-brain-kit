@@ -71,8 +71,8 @@ async function consentNotice(input, settings) {
   const { cardsDir } = await import('./lib/paths.mjs');
   // An install from before consent existed may already be set to keep short excerpts.
   const text = settings.prompt_excerpts === 'short' ? 'avec de courts extraits masqués de vos prompts' : 'sans texte de prompt';
-  const { excerptsWereReset } = await import('./lib/migrate.mjs');
-  const reset = excerptsWereReset() ? ' Vos réglages gardaient de courts extraits de prompts : ils sont repassés à aucun extrait, et le texte déjà gardé a été masqué.' : '';
+  const { resetNotice } = await import('./lib/migrate.mjs');
+  const reset = resetNotice();
   return {
     systemMessage: `telemetry-brain-kit attend votre accord : s'il est donné, il écrira sur ce poste une fiche par session commencée après l'accord (durées, nombre de prompts, outils, tokens, ${text}) dans ${cardsDir()}, ne lira jamais les sessions tenues avant, et rien ne sortira du poste.${reset} Dites « accepte la télémétrie » ou « refuse la télémétrie ».`,
     hookSpecificOutput: {

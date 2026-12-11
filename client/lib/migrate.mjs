@@ -1,6 +1,7 @@
 // One-time changes for an install made by an older version. Version 0.1 kept short prompt
 // excerpts by default and masked nothing: at the first run of this version, short excerpts go
-// back to none and the text already on disk is masked. It runs even without consent, since it
+// back to none, the excerpts already in the cards are erased, and the rest of the text on disk
+// is masked. It runs even without consent, since it
 // only reduces what is kept and never reads a session log.
 
 import { readFileSync, readdirSync, utimesSync } from 'node:fs';
@@ -9,7 +10,7 @@ import { readJson, statSafe, writeJson, writeText } from './fsx.mjs';
 import { cardsDir, migrationsFile, reportFile, settingsFile } from './paths.mjs';
 import { writeReport } from '../../report/render.mjs';
 import { redact } from './redact.mjs';
-import { redactStoredText } from './store.mjs';
+import { redactStoredText, scrubPromptText } from './store.mjs';
 
 const STEP = 'v0.2';
 
@@ -68,16 +69,26 @@ export function migrate({ now = Date.now() } = {}) {
     resetExcerpts(raw);
   }
   const base = cardsDir();
+  // Excerpts turned off are erased from the cards, as a later choice of none would do.
+  const cleared = excerptsReset ? scrubPromptText({ base }) : 0;
   const cards = redactStoredText({ base });
   const reviews = maskReviews(base);
   const page = Boolean(statSafe(reportFile(base)));
   if (page) writeReport();
-  const step = { at: new Date(now).toISOString(), excerpts_reset: excerptsReset, cards_masked: cards, reviews_masked: reviews, page_rewritten: page };
+  const step = { at: new Date(now).toISOString(), excerpts_reset: excerptsReset, cards_cleared: cleared, cards_masked: cards, reviews_masked: reviews, page_rewritten: page };
   writeJson(migrationsFile(), { ...done, [STEP]: step });
   return step;
 }
 
-// Said in the line that asks for consent, so the person learns that their former choice changed.
-export function excerptsWereReset() {
-  return Boolean(readMigrations()[STEP]?.excerpts_reset);
+// Said in the line that asks for consent, so the person learns that their former choice
+// changed. Erasing and masking are said only when they happened.
+export function resetNotice() {
+  const step = readMigrations()[STEP];
+  if (!step?.excerpts_reset) return '';
+  const erased = step.cards_cleared > 0;
+  const masked = step.cards_masked > 0 || step.reviews_masked > 0;
+  const done = erased && masked ? ', les extraits déjà gardés ont été effacés et le reste du texte gardé masqué'
+    : erased ? ', et les extraits déjà gardés ont été effacés'
+      : masked ? ', et le texte déjà gardé a été masqué' : '';
+  return ` Vos réglages gardaient de courts extraits de prompts : ils sont repassés à aucun extrait${done}.`;
 }
