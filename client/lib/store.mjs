@@ -6,7 +6,7 @@ import { buildCard, isEmptyCard } from './card.mjs';
 import { readConsent } from './consent.mjs';
 import { readJson, statSafe, withLock, writeJson } from './fsx.mjs';
 import { brainPath, cardsDir, sessionCardsDir, settingsFile, stateDir, tildify } from './paths.mjs';
-import { repoLabel } from './project.mjs';
+import { folderLabel, repoLabel } from './project.mjs';
 import { redact } from './redact.mjs';
 import { isPathInScope } from './settings.mjs';
 
@@ -122,7 +122,7 @@ function processTranscript(transcript, { index, settings, base, brain, peaks, re
     }
     trace = withoutPausedEvents(trace, pauseIntervals(index, since));
     const card = buildCard(trace, {
-      promptExcerpts: settings.prompt_excerpts, brainPath: brain, tildify, isHeavyCommand, recovered, repo: repoLabel(trace.cwd),
+      promptExcerpts: settings.prompt_excerpts, brainPath: brain, tildify, isHeavyCommand, recovered, repo: repoLabel(trace.cwd), folderLabel,
     });
     if (isEmptyCard(card)) {
       entry.status = 'empty';

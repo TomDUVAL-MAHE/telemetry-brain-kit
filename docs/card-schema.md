@@ -24,7 +24,7 @@ Every piece of prompt text is masked before it is cut short and written (`client
 
 ## `project`
 
-`label` (last segment of the working folder), `repo` (the git repository of the working folder, or `null`: see below), `cwd` (home shortened to `~`), `cwd_count` (how many working folders the session used), `branch`.
+`label` (last segment of the working folder), `repo` (the git repository of the working folder, or `null`: see below; neither ever holds the account name: the home folder, a folder right under `/Users`, `/home` or `C:\Users`, a repository whose main folder is one of them, and any name equal to the account name are written `~`), `cwd` (home shortened to `~`), `cwd_count` (how many working folders the session used), `branch`.
 
 `repo` names the repository, not the folder, so that two worktrees or two clones of one repository give the same value: the last segment of the `origin` remote, without `.git`, when there is one; otherwise the name of the main worktree's folder (the folder that holds the common `.git`), or of a bare repository. It is read from the files under `.git` when the card is written, without running git, and only that name is kept, never the remote's address. `null` outside a git repository, when the working folder no longer exists, and on cards written before version 0.2.0.
 

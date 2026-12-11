@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { isComparable, similarity } from './conversation.mjs';
 import { readJson, statSafe, withLock, writeJson } from './fsx.mjs';
 import { cardsDir, instinctsFile } from './paths.mjs';
+import { withoutAccountName } from './project.mjs';
 import { redact } from './redact.mjs';
 import { readCards } from './store.mjs';
 
@@ -35,7 +36,7 @@ function cardRefs(cards, excerptsKept) {
       const ref = {
         session_id: card.session_id,
         at: typeof r.at === 'string' ? r.at : null,
-        project: (card.project && (card.project.repo || card.project.label)) || null,
+        project: withoutAccountName((card.project && (card.project.repo || card.project.label)) || null),
         family: r.family,
         text: excerptsKept && typeof r.text === 'string' && r.text ? r.text : null,
       };
@@ -137,7 +138,7 @@ export function buildInstincts(cards, previous = null, { excerptsKept = false, n
     const onCards = new Map(closedRefs.get(instinct.id).map(r => [refKey(r), r]));
     const stored = (Array.isArray(instinct.refs) ? instinct.refs : [])
       .filter(r => isPlainObject(r) && typeof r.session_id === 'string')
-      .map(r => onCards.get(refKey(r)) || { session_id: r.session_id, at: typeof r.at === 'string' ? r.at : null, project: typeof r.project === 'string' ? r.project : null });
+      .map(r => onCards.get(refKey(r)) || { session_id: r.session_id, at: typeof r.at === 'string' ? r.at : null, project: typeof r.project === 'string' ? withoutAccountName(r.project) : null });
     const kept = [...new Map([...stored, ...onCards.values()].map(r => [refKey(r), r])).values()]
       .sort((a, b) => String(a.at).localeCompare(String(b.at)) || a.session_id.localeCompare(b.session_id));
     if (!kept.length) continue;

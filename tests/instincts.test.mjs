@@ -9,7 +9,7 @@ import { classifyPrompt } from '../client/lib/conversation.mjs';
 import { readJson } from '../client/lib/fsx.mjs';
 import { buildInstincts, confidenceOf, decideInstinct, readInstincts, updateInstincts } from '../client/lib/instincts.mjs';
 import { instinctsFile } from '../client/lib/paths.mjs';
-import { repoLabel } from '../client/lib/project.mjs';
+import { folderLabel, repoLabel } from '../client/lib/project.mjs';
 import { applyRetention, catchUp, readCards } from '../client/lib/store.mjs';
 import { buildReportData } from '../report/render.mjs';
 import { makeSandbox } from './helpers/sandbox.mjs';
@@ -355,4 +355,39 @@ test('the project is the git repository, so two worktrees count as one project',
   assert.equal(repoLabel(tree), 'shop-backend');
   git(main, 'remote', 'set-url', 'origin', 'git@git.example.com:team/shop-backend.git');
   assert.equal(repoLabel(main), 'shop-backend');
+});
+
+test('the account name never names a project: the home folder, or a repository named after the account, is ~', () => {
+  const home = join(sandbox.root, 'people', 'jdupont');
+  const savedHome = process.env.HOME;
+  process.env.HOME = home;
+  try {
+    mkdirSync(join(home, 'notes'), { recursive: true });
+    git(home, 'init', '-q');
+    assert.equal(repoLabel(join(home, 'notes')), '~');
+    assert.equal(repoLabel(home), '~');
+    assert.equal(folderLabel(home), '~');
+    assert.equal(folderLabel(join(home, 'notes')), 'notes');
+    assert.equal(folderLabel('/Users/Jean Dupont'), '~');
+    assert.equal(folderLabel('C:\\Users\\sam\\'), '~');
+    assert.equal(folderLabel('/srv/jdupont'), '~');
+
+    const named = join(sandbox.root, 'code', 'jdupont');
+    mkdirSync(named, { recursive: true });
+    git(named, 'init', '-q');
+    assert.equal(repoLabel(named), '~');
+    git(named, 'remote', 'add', 'origin', 'git@git.example.com:jdupont/JDupont.git');
+    assert.equal(repoLabel(named), '~');
+
+    const { settings } = bootstrap();
+    session('session-ins-0090', { cwd: home, corrections: [said(1)] });
+    session('session-ins-0091', { cwd: named, corrections: [said(2)] });
+    const built = refresh(settings);
+    const text = JSON.stringify(readCards().map(c => [c.project.label, c.project.repo])) + JSON.stringify(built);
+    assert.ok(!/jdupont/i.test(text), text);
+    assert.deepEqual(readCards().map(c => [c.project.label, c.project.repo]), [['~', '~'], ['~', '~']]);
+    assert.deepEqual(built.instincts[0].projects, ['~']);
+  } finally {
+    process.env.HOME = savedHome;
+  }
 });

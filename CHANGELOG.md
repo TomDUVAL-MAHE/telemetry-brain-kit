@@ -23,7 +23,7 @@ All notable changes to this plugin are listed here. The format follows [Keep a C
 - Hooks log their own errors to a small journal in the state folder (`hook-errors.jsonl`, masked, rotated at 64 KB), and note when each hook event last ran (`hooks-seen.json`).
 - `doctor` reports the hooks' errors of the last 7 days and a hook silent for 3 days while sessions ran, with the plugin active and consented.
 - The weekly review flags an MCP server that fails past a documented threshold (at least 10 calls, 3 errors and a 20 % error rate in the week).
-- Cards name the git repository (`project.repo`), read from the files under `.git` without running git.
+- Cards name the git repository (`project.repo`), read from the files under `.git` without running git. The account name never names a project: the home folder, or a repository or folder named after the account, is `~` in the card and in the references of `instincts.json`.
 
 ### Changed
 

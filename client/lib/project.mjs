@@ -2,7 +2,9 @@
 // same remote, count as one project. Reads the files git leaves on disk; runs no command.
 
 import { readFileSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, resolve } from 'node:path';
+import { userHome } from './paths.mjs';
 
 function readText(file) {
   try {
@@ -66,6 +68,32 @@ function lastSegment(text) {
   return last.replace(/\.git$/, '') || null;
 }
 
+// The home folder carries the account name: a project that is the home folder, or that bears
+// the account name, is called `~`. A folder right under `/Users`, `/home` or `C:\Users` counts
+// as a home folder, whoever it belongs to.
+const HOME_FOLDER = /^(?:[A-Za-z]:)?[\\/](?:Users|home)[\\/][^\\/]+[\\/]*$/i;
+const trimmed = p => String(p).replace(/[\\/]+$/, '');
+const fold = p => (/^[a-zA-Z]:[\\/]/.test(p) ? p.toLowerCase() : p);
+const homes = () => [...new Set([homedir(), userHome()])].filter(Boolean).map(trimmed);
+
+function isHomeFolder(p) {
+  return HOME_FOLDER.test(p) || homes().some(home => fold(home) === fold(trimmed(p)));
+}
+
+// Also applied to a project name already on a card or in a reference, written before this rule.
+export function withoutAccountName(name) {
+  if (typeof name !== 'string' || !name) return name;
+  const accounts = homes().map(home => home.split(/[\\/]/).pop().toLowerCase()).filter(Boolean);
+  return accounts.includes(name.toLowerCase()) ? '~' : name;
+}
+
+// The label of a working folder: its last segment, or `~` for the home folder.
+export function folderLabel(cwd) {
+  if (typeof cwd !== 'string' || !cwd) return null;
+  if (isHomeFolder(cwd)) return '~';
+  return withoutAccountName(trimmed(cwd).split(/[\\/]/).filter(Boolean).pop() || null);
+}
+
 // The project label of a working folder: the name of the origin remote when there is one,
 // otherwise the folder of the main worktree (or of a bare repository). Null outside git, or
 // when the folder is gone: the caller then keeps the folder name.
@@ -75,9 +103,11 @@ export function repoLabel(cwd) {
     const gitDir = gitDirOf(cwd);
     if (!gitDir || kindOf(gitDir) !== 'dir') return null;
     const common = commonDirOf(gitDir);
+    const root = basename(common) === '.git' ? dirname(common) : common;
+    if (isHomeFolder(root)) return '~';
     const url = originUrl(common);
-    if (url) return lastSegment(url);
-    return basename(common) === '.git' ? basename(dirname(common)) || null : lastSegment(common);
+    if (url) return withoutAccountName(lastSegment(url));
+    return withoutAccountName(basename(common) === '.git' ? basename(root) || null : lastSegment(common));
   } catch {
     return null;
   }
