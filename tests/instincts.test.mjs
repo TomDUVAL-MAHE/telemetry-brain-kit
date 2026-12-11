@@ -74,7 +74,7 @@ test('with excerpts off, instincts hold references and no prompt text at all', (
   assert.equal(instinct.sample, null);
   assert.equal(instinct.scope, 'project');
   assert.equal(instinct.project, 'shop-api');
-  assert.deepEqual(Object.keys(instinct.refs[0]).sort(), ['at', 'project', 'session_id']);
+  assert.deepEqual(Object.keys(instinct.refs[0]).sort(), ['at', 'project', 'repo', 'session_id']);
   assert.match(instinct.refs[0].at, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/);
   assert.match(instinct.id, /^ins-[0-9a-f]{12}$/);
 
@@ -121,18 +121,32 @@ test('an instinct is proposed from three corrections in two sessions, not before
   assert.deepEqual(built.promotion, { min_occurrences: 3, min_sessions: 2, after_rejection: { quiet_days: 30, factor: 2 } });
 });
 
-test('the same correction in two distinct projects makes a global instinct', () => {
+test('the same correction in two distinct git repositories makes a global instinct, folders outside git do not', () => {
   const { settings } = bootstrap();
-  session('session-ins-0030', { cwd: '/home/sam/work/shop-api', corrections: [said(1)] });
+  const repo = name => {
+    const dir = join(sandbox.root, 'work', name);
+    mkdirSync(dir, { recursive: true });
+    git(dir, 'init', '-q');
+    return dir;
+  };
+  session('session-ins-0030', { cwd: repo('shop-api'), corrections: [said(1)] });
   let built = refresh(settings);
   assert.equal(built.instincts[0].scope, 'project');
 
-  session('session-ins-0031', { cwd: '/home/sam/work/billing', corrections: [said(2)] });
+  // Two folders outside git, named apart: still one project scope.
+  session('session-ins-0032', { cwd: '/home/sam/notes', corrections: [said(3)] });
+  session('session-ins-0033', { cwd: '/home/sam/scratch', corrections: [said(4)] });
+  built = refresh(settings);
+  assert.equal(built.instincts[0].scope, 'project');
+  assert.equal(built.instincts[0].project, null);
+  assert.deepEqual(built.instincts[0].projects, ['notes', 'scratch', 'shop-api']);
+
+  session('session-ins-0031', { cwd: repo('billing'), corrections: [said(2)] });
   built = refresh(settings);
   assert.equal(built.instincts.length, 1);
   assert.equal(built.instincts[0].scope, 'global');
   assert.equal(built.instincts[0].project, null);
-  assert.deepEqual(built.instincts[0].projects, ['billing', 'shop-api']);
+  assert.deepEqual(built.instincts[0].projects, ['billing', 'notes', 'scratch', 'shop-api']);
 });
 
 test('with short excerpts, similar wordings merge, others stay apart, and the sample is masked', () => {

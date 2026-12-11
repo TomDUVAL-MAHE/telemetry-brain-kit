@@ -33,18 +33,18 @@ At the end of every session, right after the session card is written, and at eve
 | `family` | string | The family of wording the corrections matched. See Families. |
 | `occurrences` | number | Number of corrections in `refs`. |
 | `sessions` | number | Number of distinct sessions in `refs`. |
-| `refs` | array | One item per correction, oldest first: `{ "session_id": string, "at": ISO date or null, "project": string or null }`. See References. |
+| `refs` | array | One item per correction, oldest first: `{ "session_id": string, "at": ISO date or null, "project": string or null, "repo": string or null }`. See References. |
 | `first_seen`, `last_seen` | ISO date or null | Time of the oldest and of the newest dated correction in `refs`. |
 | `confidence` | number | Between `0.3` and `0.9`, two decimals. See Confidence. |
-| `scope` | string | `project` when every correction comes from one project (or none is known), `global` from two distinct projects on. |
-| `project` | string or null | The project when `scope` is `project`, `null` when it is `global`. |
+| `scope` | string | `global` when the corrections come from two distinct git repositories or more (two distinct `repo` values in `refs`), `project` otherwise. Folders outside git, and references with no `repo`, never make an instinct global. Before version 0.2.0 two distinct projects of any kind did. |
+| `project` | string or null | The project when every correction comes from one project, `null` otherwise: always when `scope` is `global`, and when a `project` instinct comes from several folders outside git. |
 | `projects` | array of strings | Every distinct project in `refs`, sorted. |
 | `sample` | string or null | Only when `excerpts_kept` is `true`: the first 120 characters of one correction of the group, masked. `null` otherwise. |
 | `decided_at` | ISO date or null | When the person accepted or rejected the instinct. `null` while it is `candidate` or `proposed`. |
 
 ## References
 
-A reference points at one correction without holding its text. `session_id` is the id of the session in the AI tool, and names its log file (`<session_id>.jsonl` under the tool's projects folder). `at` is the exact `timestamp` of the prompt line in that log, as the tool wrote it, so a reader finds the correction with a plain search for that string and reads the few lines around it. `project` is the project of the session card: its `project.repo` when the session ran in a git repository, so that two worktrees of one repository count as one project, otherwise its `project.label`, the last segment of the working folder. It never holds the account name: the home folder, or a project named after the account, is `~`, even on a card written before that rule. Before version 0.2.0 it was always `project.label`; references written then keep that value until their card is rebuilt.
+A reference points at one correction without holding its text. `session_id` is the id of the session in the AI tool, and names its log file (`<session_id>.jsonl` under the tool's projects folder). `at` is the exact `timestamp` of the prompt line in that log, as the tool wrote it, so a reader finds the correction with a plain search for that string and reads the few lines around it. `project` is the project of the session card: its `project.repo` when the session ran in a git repository, so that two worktrees of one repository count as one project, otherwise its `project.label`, the last segment of the working folder. It never holds the account name: the home folder, or a project named after the account, is `~`, even on a card written before that rule. `repo` is the card's `project.repo`, `null` outside git; it was added in version 0.2.0, and a reference written before has none, which a reader must take as `null`. Before version 0.2.0 it was always `project.label`; references written then keep that value until their card is rebuilt.
 
 The command `instincts --json` adds a `transcript` field to each reference: the full path of the log on this machine. It is never stored in `instincts.json`, because that path carries the account name.
 

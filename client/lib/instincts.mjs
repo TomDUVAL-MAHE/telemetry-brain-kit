@@ -37,6 +37,7 @@ function cardRefs(cards, excerptsKept) {
         session_id: card.session_id,
         at: typeof r.at === 'string' ? r.at : null,
         project: withoutAccountName((card.project && (card.project.repo || card.project.label)) || null),
+        repo: withoutAccountName((card.project && card.project.repo) || null),
         family: r.family,
         text: excerptsKept && typeof r.text === 'string' && r.text ? r.text : null,
       };
@@ -67,6 +68,8 @@ function newId(family, first, taken) {
 function describe({ id, status, rule, family, refs, sample, decided_at }, now, rejectedAt = null) {
   const dated = refs.map(r => r.at).filter(Boolean).sort();
   const projects = [...new Set(refs.map(r => r.project).filter(Boolean))].sort();
+  // Only git repositories make an instinct global: folders outside git do not count.
+  const repos = new Set(refs.map(r => r.repo).filter(Boolean));
   const occurrences = refs.length;
   const sessions = new Set(refs.map(r => r.session_id)).size;
   const lastSeen = dated.length ? dated[dated.length - 1] : null;
@@ -81,11 +84,11 @@ function describe({ id, status, rule, family, refs, sample, decided_at }, now, r
     family,
     occurrences,
     sessions,
-    refs: refs.map(r => ({ session_id: r.session_id, at: r.at, project: r.project })),
+    refs: refs.map(r => ({ session_id: r.session_id, at: r.at, project: r.project, repo: r.repo })),
     first_seen: dated.length ? dated[0] : null,
     last_seen: lastSeen,
     confidence: confidenceOf({ occurrences, sessions, lastSeen }, now),
-    scope: projects.length >= 2 ? 'global' : 'project',
+    scope: repos.size >= 2 ? 'global' : 'project',
     project: projects.length === 1 ? projects[0] : null,
     projects,
     sample: typeof sample === 'string' && sample ? redact(sample) : null,
@@ -138,7 +141,7 @@ export function buildInstincts(cards, previous = null, { excerptsKept = false, n
     const onCards = new Map(closedRefs.get(instinct.id).map(r => [refKey(r), r]));
     const stored = (Array.isArray(instinct.refs) ? instinct.refs : [])
       .filter(r => isPlainObject(r) && typeof r.session_id === 'string')
-      .map(r => onCards.get(refKey(r)) || { session_id: r.session_id, at: typeof r.at === 'string' ? r.at : null, project: typeof r.project === 'string' ? withoutAccountName(r.project) : null });
+      .map(r => onCards.get(refKey(r)) || { session_id: r.session_id, at: typeof r.at === 'string' ? r.at : null, project: typeof r.project === 'string' ? withoutAccountName(r.project) : null, repo: typeof r.repo === 'string' ? withoutAccountName(r.repo) : null });
     const kept = [...new Map([...stored, ...onCards.values()].map(r => [refKey(r), r])).values()]
       .sort((a, b) => String(a.at).localeCompare(String(b.at)) || a.session_id.localeCompare(b.session_id));
     // A decision outlives its references: an accepted rule never disappears.
