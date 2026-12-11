@@ -6,6 +6,9 @@ const SECRET = '[secret]';
 const EMAIL = '[email]';
 
 const KEY_NAME = String.raw`[\w.-]*?(?:password|passwd|token|secret|api[_-]?key|apikey)\w*`;
+// Said in a sentence: « le mot de passe est … », « mdp : … », « la clé c'est … », "password is …".
+// Only the next word is masked. `\b` does not see the end of « clé », hence the lookarounds.
+const SPOKEN_KEY = String.raw`(?<![\p{L}\d_])((?:mot\s+de\s+passe|mdp|cl[ée]|jeton|code)(?:\s*[:=]\s*|\s+(?:est|c['’]est)\s+(?:[:=]\s*)?)|password\s+is\s+)`;
 
 const RULES = [
   // Signed web tokens: header and payload are base64url JSON, both start with `eyJ`.
@@ -18,6 +21,7 @@ const RULES = [
   [/\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g, SECRET],
   [new RegExp(String.raw`("${KEY_NAME}"\s*:\s*")(?:[^"\\]|\\.)*"`, 'gi'), `$1${SECRET}"`],
   [new RegExp(String.raw`\b(${KEY_NAME}\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s"'&,;]+)`, 'gi'), `$1${SECRET}`],
+  [new RegExp(String.raw`${SPOKEN_KEY}(?:"[^"]*"|'[^']*'|«[^»]*»|[^\s"'«&,;]+)`, 'giu'), `$1${SECRET}`],
   [/\b[\w.%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b/g, EMAIL],
   // The home folder of the person carries their account name: it becomes `~`.
   [/(?<![\w.~-])\/(?:Users|home)\/[^/\s"'`<>]+/g, '~'],

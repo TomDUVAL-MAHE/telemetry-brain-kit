@@ -54,3 +54,26 @@ test('ordinary text is left alone, and masking twice changes nothing', () => {
   assert.equal(redact(null), null);
   assert.equal(redact(''), '');
 });
+
+test('a secret said in a French or English sentence loses its value, and only that word', () => {
+  assert.equal(redact('le mot de passe est hunter2 pour la base'), 'le mot de passe est [secret] pour la base');
+  assert.equal(redact('Mot de passe : azerty123'), 'Mot de passe : [secret]');
+  assert.equal(redact("le mdp c'est Soleil42 voilà"), "le mdp c'est [secret] voilà");
+  assert.equal(redact('mdp=s3cr3t'), 'mdp=[secret]');
+  assert.equal(redact('la clé : k-123-abc et la suite'), 'la clé : [secret] et la suite');
+  assert.equal(redact('la cle est k-123-abc'), 'la cle est [secret]');
+  assert.equal(redact('le jeton c’est tk_998877'), 'le jeton c’est [secret]');
+  assert.equal(redact('le code = 4821, merci'), 'le code = [secret], merci');
+  assert.equal(redact('le code est 0000'), 'le code est [secret]');
+  assert.equal(redact('the password is hunter2 now'), 'the password is [secret] now');
+  assert.equal(redact('mdp : « deux mots »'), 'mdp : [secret]');
+});
+
+test('the sentence forms leave other words alone and mask the same way twice', () => {
+  for (const plain of ['relis le code source', 'déclé est un mot inventé', 'les codes sont rangés', 'barcode: 1234 reste', 'le passe est libre']) {
+    assert.equal(redact(plain), plain);
+  }
+  const once = redact("mon mot de passe est hunter2, la clé c'est k-1 et password is p4ss");
+  assert.equal(once, "mon mot de passe est [secret], la clé c'est [secret] et password is [secret]");
+  assert.equal(redact(once), once);
+});

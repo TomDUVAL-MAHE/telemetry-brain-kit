@@ -34,7 +34,7 @@ Le texte complet des prompts et des réponses, le contenu des fichiers lus ou é
 
 ## Extraits de prompts et masquage
 
-Par défaut (`prompt_excerpts` à `"none"`), aucune fiche ne contient de texte de prompt. Si la personne le demande (`"short"`), une fiche garde le début du premier prompt (80 caractères) et de dix corrections ou reformulations au plus (120 caractères). Avant d'être écrit, ce texte est masqué par `client/lib/redact.mjs` : clés d'API et jetons (`sk-`, `ghp_`, `github_pat_`, `xox…-`, `AKIA…`, jetons signés, `Bearer`), valeurs de `password`, `token`, `secret`, `api_key` deviennent `[secret]`, les adresses mail `[email]`, le dossier personnel `~`. Le masquage repose sur des motifs : un secret sans forme reconnaissable peut passer. Revenir à `"none"` efface les extraits déjà écrits.
+Par défaut (`prompt_excerpts` à `"none"`), aucune fiche ne contient de texte de prompt. Si la personne le demande (`"short"`), une fiche garde le début du premier prompt (80 caractères) et de dix corrections ou reformulations au plus (120 caractères). Avant d'être écrit, ce texte est masqué par `client/lib/redact.mjs` : clés d'API et jetons (`sk-`, `ghp_`, `github_pat_`, `xox…-`, `AKIA…`, jetons signés, `Bearer`), valeurs de `password`, `token`, `secret`, `api_key`, et le mot qui suit « mot de passe », « mdp », « clé », « jeton », « code » (après « : », « = », « est » ou « c'est ») ou « password is » deviennent `[secret]`, les adresses mail `[email]`, le dossier personnel `~`. Le masquage repose sur des motifs : un secret sans forme reconnaissable peut passer. Revenir à `"none"` efface les extraits déjà écrits.
 
 ## Consentement
 

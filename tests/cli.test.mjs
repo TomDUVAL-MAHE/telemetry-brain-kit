@@ -47,7 +47,7 @@ function writeSession(id, { cwd = '/home/sam/work/shop-api', prompt = 'Add an ex
     ],
   });
   b.wait(2).toolResult(`${id}-t`).toolResult(`${id}-m`).toolResult(`${id}-s`);
-  b.wait(20).human(`Non, ce n'est pas ça : le mot de passe est ${SECRET}`).wait(10).response();
+  b.wait(20).human(`Non, ce n'est pas ça : je voulais la variante ${SECRET}`).wait(10).response();
   return b.writeTo(sandbox.projectsDir);
 }
 
